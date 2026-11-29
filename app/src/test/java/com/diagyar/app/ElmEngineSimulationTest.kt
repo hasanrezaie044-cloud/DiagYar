@@ -82,3 +82,23 @@ class ElmEngineSimulationTest {
         assertEquals(1726.0, engine.readPid(PidDefinitions.byPid(0x0C)!!)!!, 0.001)
     }
 }
+
+class CancellationPropagationTest {
+    @Test fun readDtcsPropagatesCancellationInsteadOfSwallowing() {
+        val hanging = object : ElmTransport {
+            override val displayName = "Hang"
+            override suspend fun connect() = true
+            override fun close() {}
+            override suspend fun write(cmd: String) {}
+            override suspend fun readUntilPrompt(timeoutMs: Long): String {
+                throw kotlinx.coroutines.CancellationException("simulated scope cancellation")
+            }
+        }
+        val engine = Elm327Engine(hanging)
+        var propagated = false
+        try {
+            runBlocking { engine.readDtcs(0x03) }
+        } catch (e: kotlinx.coroutines.CancellationException) { propagated = true }
+        assertTrue("CancellationException must propagate, not be converted to an error result", propagated)
+    }
+}

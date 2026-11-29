@@ -46,7 +46,7 @@ enum class Tab(val titleFa: String, val icon: ImageVector) {
 }
 enum class MorePage(val titleFa: String) {
     MENU("بیشتر"), CONNECT("اتصال آداپتور"), TEST("تست آداپتور"), HISTORY("سوابق"),
-    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), SETTINGS("تنظیمات")
+    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), DIAGNOSTICS("گزارش خطا و عیب‌یابی"), SETTINGS("تنظیمات")
 }
 
 @Composable
@@ -436,7 +436,7 @@ fun ScanScreen(vm: DiagViewModel) {
                 fun group(title: String, codes: List<String>, status: DtcStatus) {
                     item { SectionTitle("$title (${faNum(codes.size)})") }
                     if (codes.isEmpty()) item { DyCard { Text("خطایی یافت نشد.") } }
-                    items(codes) { code ->
+                    items(codes.mapIndexed { idx, c -> c to idx }, key = { (c, idx) -> "$c-$idx-$status" }) { (code, _) ->
                         val info = DtcDatabase.lookup(code)
                         DtcCard(code, info, status) { selectedCode = code to status }
                     }
@@ -635,6 +635,68 @@ fun SensorCard(def: PidDefinition, value: Double?, hist: List<Double>?, chartMod
     }
 }
 
+/* ---------------- CRASH DIAGNOSTICS ---------------- */
+@Composable
+fun CrashDiagnosticsScreen() {
+    val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var crashText by remember { mutableStateOf<String?>(null) }
+    var logText by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableStateOf(0) }
+    LaunchedEffect(refreshKey) {
+        crashText = CrashLogger.lastCrashText()
+        logText = CrashLogger.recentLogText()
+    }
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.0 (3)")
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            SectionTitle("گزارش خطا و عیب‌یابی")
+            Text("این گزارش فقط روی گوشی شما ذخیره می‌شود و شامل رمز، PIN بلوتوث یا داده شخصی نیست. آخرین عملیات قبل از هر کرش هم ثبت می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                Button(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(fullReport()))
+                    notice = "گزارش کامل کپی شد؛ می‌توانید آن را هرجا Paste کنید."
+                }) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("کپی گزارش کامل") }
+                OutlinedButton(onClick = {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "DiagYar Diagnostic Report")
+                        putExtra(android.content.Intent.EXTRA_TEXT, fullReport())
+                    }
+                    runCatching { context.startActivity(android.content.Intent.createChooser(intent, "اشتراک گزارش دیاگ‌یار")) }
+                }) { Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text("اشتراک") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { refreshKey++ }) { Text("به‌روزرسانی") }
+                OutlinedButton(onClick = { confirmClear = true }) { Text("پاک کردن گزارش‌ها") }
+            }
+            notice?.let { Text(it, color = StatusGood, style = MaterialTheme.typography.bodySmall) }
+        }
+        item { SectionTitle("آخرین خطای ثبت‌شده (Uncaught)") }
+        if (crashText == null) item { DyCard { Text("خوشبختانه تاکنون کرش ثبت نشده است. اگر برنامه بسته شود، جزئیات دقیق (نوع خطا، پیام، Stack Trace، زمان، نخ و عملیات جاری) بعد از اجرای دوباره همین‌جا نمایش داده می‌شود.") } }
+        crashText?.let { ct ->
+            item {
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Column(Modifier.padding(14.dp)) { LtrText(ct) }
+                }
+            }
+        }
+        item { SectionTitle("لاگ عملیات عیب‌یابی") }
+        if (logText.isBlank()) item { DyCard { Text("هنوز رویدادی ثبت نشده است. شروع اسکن، ارسال/دریافت Mode 03/07/0A، VIN، Freeze Frame، ذخیره جلسه و خطاها اینجا با زمان ثبت می‌شوند.") } }
+        else item { DyCard { LtrText(logText) } }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+    if (confirmClear) {
+        AlertDialog(onDismissRequest = { confirmClear = false },
+            title = { Text("پاک کردن گزارش‌ها؟") },
+            text = { Text("فقط فایل‌های لاگ و گزارش کرش پاک می‌شوند. جلسه‌های عیب‌یابی، خودروها و پایگاه داده دست نمی‌خورند.") },
+            confirmButton = { Button(onClick = { confirmClear = false; CrashLogger.clear(); refreshKey++; notice = "گزارش‌ها پاک شدند." }) { Text("بله، پاک شود") } },
+            dismissButton = { OutlinedButton(onClick = { confirmClear = false }) { Text("انصراف") } })
+    }
+}
+
 /* ---------------- MORE (hub + secondary pages) ---------------- */
 @Composable
 fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () -> Unit, dark: Boolean, setDark: (Boolean) -> Unit, page: MorePage, setPage: (MorePage) -> Unit) {
@@ -648,6 +710,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                 Triple("عیب‌یابی پیشرفته", "وضعیت ماژول‌های اختصاصی هر خودرو", MorePage.ENHANCED),
                 Triple("سوابق", "جلسه‌ها و ضبط‌های قبلی", MorePage.HISTORY),
                 Triple("لاگ پیشرفته", "فرمان‌های خام ELM327 (فنی)", MorePage.DEBUG),
+                Triple("گزارش خطا و عیب‌یابی", "کرش‌ها، لاگ عملیات، کپی و اشتراک گزارش", MorePage.DIAGNOSTICS),
                 Triple("تنظیمات", "تم، دمو و فاصله نمونه‌برداری", MorePage.SETTINGS),
             ).forEach { (t, s, target) ->
                 item {
@@ -667,7 +730,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
         MorePage.REPORT -> { BackBar(MorePage.REPORT.titleFa) { setPage(MorePage.MENU) }; ReportScreen(vm) }
         MorePage.ENHANCED -> { BackBar(MorePage.ENHANCED.titleFa) { setPage(MorePage.MENU) }; EnhancedScreen(vm) }
         MorePage.DEBUG -> { BackBar(MorePage.DEBUG.titleFa) { setPage(MorePage.MENU) }; DebugLogScreen(vm) }
-        MorePage.SETTINGS -> { BackBar(MorePage.SETTINGS.titleFa) { setPage(MorePage.MENU) }; SettingsScreen(vm, dark, setDark) }
+        MorePage.DIAGNOSTICS -> { BackBar(MorePage.DIAGNOSTICS.titleFa) { setPage(MorePage.MENU) }; CrashDiagnosticsScreen() }
+        MorePage.SETTINGS -> { BackBar(MorePage.SETTINGS.titleFa) { setPage(MorePage.MENU) }; SettingsScreen(vm, dark, setDark) { setPage(MorePage.DIAGNOSTICS) } }
     }
 }
 @Composable
@@ -758,7 +822,7 @@ fun HistoryScreen(vm: DiagViewModel) {
 }
 
 @Composable
-fun SettingsScreen(vm: DiagViewModel, dark: Boolean, setDark: (Boolean) -> Unit) {
+fun SettingsScreen(vm: DiagViewModel, dark: Boolean, setDark: (Boolean) -> Unit, openDiagnostics: () -> Unit = {}) {
     val demoPref by vm.settings.demoMode.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
     var poll by remember { mutableStateOf(250f) }
@@ -776,6 +840,15 @@ fun SettingsScreen(vm: DiagViewModel, dark: Boolean, setDark: (Boolean) -> Unit)
                 Text("فاصله پایه نمونه‌برداری: ${faNum(poll.toDouble())} ms")
                 Slider(value = poll, onValueChange = { poll = it; scope.launch { runCatching { vm.settings.setPoll(it.toLong()) } } }, valueRange = 150f..800f)
                 Text("فاصله واقعی به‌صورت تطبیقی با تعداد سنسورها تنظیم می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DyCard(Modifier.clickable { openDiagnostics() }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("گزارش خطا و عیب‌یابی", fontWeight = FontWeight.Bold)
+                        Text("مشاهده کرش‌ها و لاگ اسکن، کپی گزارش کامل برای ارسال", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Filled.ChevronLeft, null)
+                }
             }
             SectionTitle("حریم خصوصی")
             DyCard { Text("همه داده‌ها روی گوشی می‌مانند (Room/DataStore). بدون حساب، سرور، Firebase و آنالیتیکس. فقط مجوز بلوتوث درخواست می‌شود.") }

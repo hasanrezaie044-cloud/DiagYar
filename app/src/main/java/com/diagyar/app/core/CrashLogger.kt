@@ -31,11 +31,38 @@ object CrashLogger {
         crashFile = File(dir, "last_crash.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            record("UNCAUGHT on thread ${thread.name}", throwable)
-            writeCrash(throwable)
+            // Record BEFORE delegating; every step is itself crash-proof.
+            runCatching { record("UNCAUGHT on thread ${thread.name} during [$currentOperation]", throwable) }
+            runCatching { writeCrash(thread.name, throwable) }
             previous?.uncaughtException(thread, throwable)
         }
         info("DiagLogger initialized")
+    }
+
+    /** Last diagnostic operation (e.g. "SCAN: sending Mode 03"); included in crash reports. */
+    @Volatile var currentOperation: String = "none"
+        private set
+
+    fun markOperation(op: String) {
+        currentOperation = op
+        info("OP: $op")
+    }
+
+    /** Readable plain-text report for clipboard/share: version, last crash, recent operations. */
+    fun buildFullReport(appVersion: String): String {
+        val sb = StringBuilder()
+        sb.appendLine("=== DiagYar Diagnostic Report ===")
+        sb.appendLine("App: com.diagyar.app v$appVersion")
+        sb.appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+        sb.appendLine("Generated: ${timestamp()}")
+        sb.appendLine("Last operation marker: $currentOperation")
+        sb.appendLine()
+        sb.appendLine("--- LAST UNCAUGHT CRASH (persisted) ---")
+        sb.appendLine(lastCrashText() ?: "(no uncaught crash recorded)")
+        sb.appendLine()
+        sb.appendLine("--- RECENT DIAGNOSTIC LOG (oldest to newest) ---")
+        sb.appendLine(recentLogText().ifBlank { "(empty)" })
+        return sb.toString().takeLast(20_000)
     }
 
     fun info(message: String) {
@@ -58,9 +85,12 @@ object CrashLogger {
 
     fun clear() { runCatching { logFile?.delete(); crashFile?.delete() } }
 
-    private fun writeCrash(t: Throwable) {
+    private fun writeCrash(threadName: String, t: Throwable) {
         runCatching {
-            crashFile?.writeText("${timestamp()}\n${stack(t)}")
+            crashFile?.writeText(
+                "Timestamp: ${timestamp()}\nThread: $threadName\nOperation: $currentOperation\n" +
+                "Type: ${t.javaClass.name}\nMessage: ${t.message ?: "(none)"}\n\n${stack(t)}"
+            )
         }
     }
 

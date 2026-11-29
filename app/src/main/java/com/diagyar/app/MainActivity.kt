@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diagyar.app.core.CrashLogger
 import com.diagyar.app.ui.*
-import kotlinx.coroutines.MainScope
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                                 Tab.VEHICLE -> VehicleScreen(vm)
                                 Tab.MORE -> MoreScreen(vm, hasPermState.value,
                                     { permissionLauncher.launch(neededPermissions()) }, dark,
-                                    { v -> MainScope().launch { runCatching { vm.settings.setDark(v) } } },
+                                    { v -> lifecycleScope.launch { runCatching { vm.settings.setDark(v) } } },
                                     morePage, { morePage = it })
                             }
                         }

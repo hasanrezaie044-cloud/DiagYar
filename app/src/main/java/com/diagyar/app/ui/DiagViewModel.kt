@@ -206,6 +206,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
             val noDataModes = mutableListOf<String>()
             try {
                 suspend fun readMode(mode: Int, labelFa: String): List<String> {
+                    CrashLogger.markOperation("SCAN: sending Mode %02X".format(mode))
                     _scanState.value = ScanUiState.Scanning(labelFa)
                     return when (val r = eng.readDtcs(mode)) {
                         is Elm327Engine.DtcReadResult.Codes -> r.codes
@@ -221,9 +222,12 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                 val pending = readMode(0x07, "خواندن خطاهای در انتظار (Mode 07)")
                 if (!isActive) return@safeLaunch
                 val permanent = readMode(0x0A, "خواندن خطاهای دائمی (Mode 0A)")
+                CrashLogger.markOperation("SCAN: reading VIN")
                 _scanState.value = ScanUiState.Scanning("خواندن VIN و Freeze Frame")
-                val vin = runCatching { eng.readVin() }.getOrNull()
-                val ff = runCatching { eng.readFreezeFrame() }.getOrDefault(emptyMap())
+                val vin = try { eng.readVin() } catch (e: CancellationException) { throw e } catch (e: Exception) { CrashLogger.record("readVin()", e); null }
+                CrashLogger.markOperation("SCAN: reading Freeze Frame")
+                val ff = try { eng.readFreezeFrame() } catch (e: CancellationException) { throw e } catch (e: Exception) { CrashLogger.record("readFreezeFrame()", e); emptyMap() }
+                CrashLogger.markOperation("SCAN: saving session")
 
                 if (failures.size == 3) {
                     // Every DTC mode failed: this must never look like a clean scan.
@@ -263,7 +267,10 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun clearDtcs(): Boolean = runCatching { engine?.clearDtcs() ?: false }.getOrDefault(false)
+    suspend fun clearDtcs(): Boolean = try {
+        engine?.clearDtcs() ?: false
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { CrashLogger.record("clearDtcs()", e); false }
 
     private fun stopLiveInternal() {
         liveJob?.cancel(); liveJob = null; _isLive.value = false

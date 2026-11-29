@@ -98,7 +98,9 @@ class Elm327Engine(private val transport: ElmTransport) {
 
     /** Never throws: null means unavailable/unsupported/corrupt — other PIDs keep working. */
     suspend fun readPid(def: PidDefinition): Double? {
-        val resp = try { send(def.request, 4000) } catch (e: Exception) {
+        val resp = try { send(def.request, 4000) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
             if (e is IOException) onTransportLost(e)
             return null
         }
@@ -127,7 +129,9 @@ class Elm327Engine(private val transport: ElmTransport) {
     suspend fun readDtcs(mode: Int): DtcReadResult {
         require(mode in listOf(0x03, 0x07, 0x0A))
         val cmd = "%02X".format(mode)
-        val resp = try { send(cmd, 6000) } catch (e: IOException) {
+        val resp = try { send(cmd, 6000) }
+        catch (e: CancellationException) { throw e }
+        catch (e: IOException) {
             return if (e.message?.contains("Timeout", true) == true || e.message?.contains("No ELM prompt", true) == true)
                 DtcReadResult.Timeout else DtcReadResult.Error(e.message ?: "خطای ارتباط")
         } catch (e: Exception) { return DtcReadResult.Error(e.message ?: "خطای نامشخص") }
@@ -256,15 +260,25 @@ class BluetoothElmTransport(private val device: BluetoothDevice) : ElmTransport 
 
     override suspend fun readUntilPrompt(timeoutMs: Long): String = withContext(Dispatchers.IO) {
         val input = socket?.inputStream ?: throw IOException("Socket not connected")
+        val maxBytes = 32_768 // hard cap: a runaway adapter stream can never grow memory unbounded
         val sb = StringBuilder(); val deadline = System.currentTimeMillis() + timeoutMs
+        var readError: IOException? = null
         while (System.currentTimeMillis() < deadline) {
-            if (input.available() > 0) {
-                val b = input.read()
-                if (b == -1) throw IOException("Adapter disconnected")
-                val c = b.toChar()
-                sb.append(c)
-                if (c == '>') break
-            } else delay(10)
+            val avail = try { input.available() } catch (e: IOException) { readError = e; break }
+            if (avail > 0) {
+                val b = try { input.read() } catch (e: IOException) { readError = e; break }
+                if (b == -1) { readError = IOException("Adapter disconnected (EOF)"); break }
+                sb.append(b.toChar())
+                if (sb.length > maxBytes) throw IOException("ELM response too large (>${maxBytes} bytes) — malformed stream")
+                if (b.toChar() == '>') break
+            } else {
+                delay(10)
+            }
+        }
+        if (readError != null) {
+            // Partial response is discarded, never parsed as data.
+            CrashLogger.record("Bluetooth read (partial=${sb.length} bytes discarded)", readError)
+            throw readError
         }
         if (!sb.contains('>')) throw IOException("No ELM prompt (timeout)")
         sb.toString()

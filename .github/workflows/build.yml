@@ -66,37 +66,57 @@ jobs:
             *) echo "::warning::Unrecognized keystore magic '$MAGIC' (expected feedfeed=JKS or 3082=PKCS12). KEYSTORE_BASE64 may not contain a keystore." ;;
           esac
           echo "DIAGYAR_KEYSTORE_FILE=$RUNNER_TEMP/diagyar-release.jks" >> "$GITHUB_ENV"
-      - name: Verify key alias exists in keystore (diagnostic, no secrets printed)
+      - name: Verify original keystore, alias DiagYar and passwords (no secrets printed)
         run: |
-          LIST=""
-          # Try the store password first, then the key password (users sometimes swap the two secrets).
-          for CAND in "$KEYSTORE_PASSWORD" "$KEY_PASSWORD"; do
-            for TYPE in PKCS12 JKS; do
-              if LIST=$(keytool -list -storetype "$TYPE" -keystore "$RUNNER_TEMP/diagyar-release.jks" -storepass "$CAND" 2>&1); then
-                echo "::notice::Keystore opened as $TYPE."
-                echo "STORETYPE=$TYPE" >> "$GITHUB_ENV"
-                if [ "$CAND" != "$KEYSTORE_PASSWORD" ]; then
-                  echo "::notice::KEY_PASSWORD opened the keystore; the two password secrets appear to be swapped. Using it as the store password for this build. Please fix the secrets after this run."
-                  echo "KEYSTORE_PASSWORD=$CAND" >> "$GITHUB_ENV"
-                fi
-                break 2
-              fi
-              LIST=""
-            done
+          KS="$RUNNER_TEMP/diagyar-release.jks"
+          OPENED=""
+          # 1) Try Java keytool first (PKCS12/JKS, store password == key password in this project).
+          for TYPE in PKCS12 JKS; do
+            if keytool -list -storetype "$TYPE" -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" > /tmp/kslist.txt 2>/tmp/kserr.txt; then
+              OPENED="$TYPE"; echo "::notice::Keystore opened with keytool as $TYPE."; break
+            fi
           done
-          if [ -z "$LIST" ]; then
-            echo "::error::KEYSTORE_PASSWORD does not open the decoded keystore as PKCS12 or JKS."
-            echo "::error::Either KEYSTORE_PASSWORD is incorrect, or KEYSTORE_BASE64 does not contain the matching keystore. Check the keystore format line above."
+          # 2) Legacy PKCS12 fallback: older keystores may use crypto that JDK 17 keytool rejects.
+          #    Convert the container with openssl -legacy. Key material and certificate are
+          #    unchanged — this preserves the original signing identity exactly.
+          if [ -z "$OPENED" ]; then
+            if KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -legacy -info -nokeys -in "$KS" -passin env:KEYSTORE_PASSWORD > /tmp/kslist.txt 2>/tmp/kserr.txt; then
+              echo "::notice::Keystore is legacy PKCS12 (JDK keytool rejected it). Converting container with openssl; same private key and certificate."
+              TMPD=$(mktemp -d)
+              KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -legacy -in "$KS" -passin env:KEYSTORE_PASSWORD -nodes -out "$TMPD/key.pem" 2>/dev/null
+              KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -export -in "$TMPD/key.pem" -name "DiagYar" -passout env:KEYSTORE_PASSWORD -out "$TMPD/converted.p12" 2>/dev/null
+              if keytool -list -storetype PKCS12 -keystore "$TMPD/converted.p12" -storepass "$KEYSTORE_PASSWORD" > /tmp/kslist.txt 2>/dev/null; then
+                cp "$TMPD/converted.p12" "$KS"
+                OPENED="PKCS12 (converted from legacy, same key)"
+                echo "::notice::Converted keystore verified with keytool."
+              fi
+              rm -rf "$TMPD"
+            fi
+          fi
+          if [ -z "$OPENED" ]; then
+            echo "::error::Keystore could not be opened: KEYSTORE_PASSWORD does not match KEYSTORE_BASE64 content (tried keytool PKCS12/JKS and openssl legacy PKCS12)."
+            sed 's/^/::warning::keytool: /' /tmp/kserr.txt | head -n 5
             exit 1
           fi
-          echo "$LIST" | grep -i "alias" || true
-          if echo "$LIST" | grep -qi "^${KEY_ALIAS},"; then
-            echo "Key alias '$KEY_ALIAS' found in keystore."
+          echo "::notice::Opened: $OPENED"
+          grep -iE "alias|friendlyName" /tmp/kslist.txt | head -n 10 || true
+          # 3) Exact alias check: must be exactly "DiagYar" (project owner's configured alias).
+          if grep -qiE "^DiagYar,|friendlyName:[[:space:]]*DiagYar" /tmp/kslist.txt; then
+            echo "::notice::Alias 'DiagYar' confirmed present."
           else
-            echo "::error::KEY_ALIAS '$KEY_ALIAS' was NOT found in the keystore. Available aliases are printed above."
-            echo "::error::Fix the KEY_ALIAS secret to exactly match one alias, or re-create the keystore with that alias."
+            echo "::error::Exact alias 'DiagYar' was NOT found in the keystore. Aliases listed above."
             exit 1
           fi
+          # 4) Verify the private-key password separately (certreq exercises the key; output discarded).
+          if keytool -certreq -alias "DiagYar" -keystore "$KS" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -file /tmp/req.csr 2>/tmp/keyerr.txt; then
+            echo "::notice::Private-key password verified for alias 'DiagYar'."
+            rm -f /tmp/req.csr
+          else
+            echo "::error::Private-key password verification failed for alias 'DiagYar' (KEY_PASSWORD mismatch)."
+            sed 's/^/::warning::keytool: /' /tmp/keyerr.txt | head -n 5
+            exit 1
+          fi
+          echo "KEY_ALIAS_VERIFIED=DiagYar" >> "$GITHUB_ENV"
       - name: Build SIGNED release APK
         run: |
           set -o pipefail
