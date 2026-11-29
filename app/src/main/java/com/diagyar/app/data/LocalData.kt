@@ -50,8 +50,13 @@ class SettingsRepository(private val context: Context) {
     val demoMode: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("demo")] ?: false }
     val selectedVehicleId: Flow<String?> = context.dataStore.data.map { it[stringPreferencesKey("vehicle")] }
     val pollIntervalMs: Flow<Long> = context.dataStore.data.map { it[longPreferencesKey("poll")] ?: 300L }
+    /** Manually entered VIN (user-typed, validated); always labelled manual in the UI, never presented as ECU-read. */
+    val manualVin: Flow<String?> = context.dataStore.data.map { it[stringPreferencesKey("manual_vin")] }
     suspend fun setDark(v: Boolean) = context.dataStore.edit { it[booleanPreferencesKey("dark")] = v }
     suspend fun setDemo(v: Boolean) = context.dataStore.edit { it[booleanPreferencesKey("demo")] = v }
     suspend fun setVehicle(id: String) = context.dataStore.edit { it[stringPreferencesKey("vehicle")] = id }
     suspend fun setPoll(v: Long) = context.dataStore.edit { it[longPreferencesKey("poll")] = v }
+    suspend fun setManualVin(v: String?) = context.dataStore.edit { p ->
+        if (v.isNullOrBlank()) p.remove(stringPreferencesKey("manual_vin")) else p[stringPreferencesKey("manual_vin")] = v
+    }
 }

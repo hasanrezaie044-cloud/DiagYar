@@ -38,7 +38,8 @@ private fun healthyEcu(cmd: String): String = when {
     cmd == "07" -> "NO DATA\r>"
     cmd == "0A" -> "4A 00 00\r>"
     cmd.startsWith("02") -> "NO DATA\r>"
-    cmd == "0902" -> "49 02 01 49 52 4B 44 59 47 31 32 33 34 35 36 37 38\r>"
+    cmd == "0900" -> "49 00 BE 3E B8 11\r>"
+    cmd == "0902" -> "014\r0: 49 02 01 31 44 34\r1: 47 50 30 30 52 35\r2: 35 42 31 32 33 34\r3: 35 36\r>"
     else -> "NO DATA\r>"
 }
 
@@ -53,7 +54,33 @@ class ElmEngineSimulationTest {
         assertEquals(listOf("P0300", "P0171"), (stored as Elm327Engine.DtcReadResult.Codes).codes)
         assertEquals(Elm327Engine.DtcReadResult.NoData, engine.readDtcs(0x07))
         assertEquals(Elm327Engine.DtcReadResult.NoFaults, engine.readDtcs(0x0A))
-        assertNotNull(engine.readVin())
+        assertEquals("1D4GP00R55B123456", engine.readVin())
+        engine.disconnect()
+    }
+
+    @Test fun vinUnsupportedByEcuDoesNotBreakScan() = runBlocking {
+        val sent = mutableListOf<String>()
+        val engine = Elm327Engine(FakeTransport({ cmd ->
+            sent += cmd
+            when {
+                cmd == "0900" -> "49 00 80 00 00 00\r>" // bitmask: PID 02 NOT supported
+                cmd == "0902" -> "49 02 01 31 44 34 47 50 30 30 52 35 35 42 31 32 33 34 35 36\r>"
+                else -> healthyEcu(cmd)
+            }
+        }))
+        assertNull(engine.readVin())
+        assertFalse("0902 must be skipped after a definitive 0900 'unsupported'", sent.contains("0902"))
+        // A missing VIN never invalidates the diagnostic scan itself.
+        assertTrue(engine.readDtcs(0x03) is Elm327Engine.DtcReadResult.Codes)
+        engine.disconnect()
+    }
+
+    @Test fun vinNoDataDoesNotBreakScan() = runBlocking {
+        val engine = Elm327Engine(FakeTransport({ cmd ->
+            if (cmd == "0900" || cmd == "0902") "NO DATA\r>" else healthyEcu(cmd)
+        }))
+        assertNull(engine.readVin())
+        assertTrue(engine.readDtcs(0x03) is Elm327Engine.DtcReadResult.Codes)
         engine.disconnect()
     }
 

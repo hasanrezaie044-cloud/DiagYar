@@ -44,6 +44,14 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _profile = MutableStateFlow<VehicleProfile?>(VehicleDatabase.PROFILES.first())
     val profile: StateFlow<VehicleProfile?> = _profile
+    val manualVin: StateFlow<String?> = settings.manualVin
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Stores a user-typed VIN (already strictly validated by the caller). Null clears it. */
+    fun setManualVin(v: String?) {
+        safeLaunch { runCatching { settings.setManualVin(v) } }
+    }
+
     fun selectProfile(p: VehicleProfile) {
         _profile.value = p
         safeLaunch { runCatching { settings.setVehicle(p.id) } }

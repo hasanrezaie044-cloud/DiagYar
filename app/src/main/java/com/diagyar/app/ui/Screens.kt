@@ -374,6 +374,9 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
     val stage by vm.stage.collectAsState()
     var family by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
+    var showVinDialog by remember { mutableStateOf(false) }
+    var vinInput by remember { mutableStateOf("") }
+    var vinError by remember { mutableStateOf<String?>(null) }
     val p = selected
     BackHandler(enabled = showPicker) { showPicker = false }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -481,22 +484,73 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                     Text("منابع: ${p.sources.joinToString("؛ ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            // ---------- VIN (from the latest completed scan; never fabricated) ----------
+            // ---------- VIN: ECU-read or clearly-labelled manual entry; never fabricated ----------
             item {
                 val scanState by vm.scanState.collectAsState()
+                val scanCompleted = scanState is ScanUiState.Completed
                 val vin = (scanState as? ScanUiState.Completed)?.result?.vin
+                val manualVin by vm.manualVin.collectAsState()
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 SectionTitle("شناسه خودرو (VIN)")
                 DyCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            if (vin != null) LtrText(vin, bold = true) else Text("هنوز خوانده نشده است", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (vin != null) "از آخرین اسکن ECU خوانده شده" else "پس از اولین اسکن موفق اینجا نمایش داده می‌شود", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            when {
+                                vin != null -> {
+                                    LtrText(vin, bold = true)
+                                    Text("از ECU خوانده شده (آخرین اسکن موفق)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                manualVin != null -> {
+                                    LtrText(manualVin!!, bold = true)
+                                    Text("واردشده به‌صورت دستی — از ECU خوانده نشده است", style = MaterialTheme.typography.labelSmall, color = StatusWarn)
+                                }
+                                scanCompleted -> {
+                                    Text("ECU شماره شاسی (VIN) را ارائه نکرد", fontWeight = FontWeight.Bold)
+                                    Text("برخی ECUها VIN را نمی‌خوانند؛ اسکن شما معتبر است. در صورت تمایل VIN را دستی وارد کنید.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                else -> {
+                                    Text("هنوز از ECU خوانده نشده است", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("پس از اولین اسکن موفق اینجا نمایش داده می‌شود", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                         if (vin != null) IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(vin)) }) {
                             Icon(Icons.Filled.ContentCopy, "کپی VIN", tint = ElectricBlue)
                         }
                     }
+                    if (vin == null) {
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { vinInput = manualVin ?: ""; vinError = null; showVinDialog = true }) {
+                                Text(if (manualVin != null) "ویرایش VIN دستی" else "وارد کردن دستی VIN")
+                            }
+                            if (manualVin != null) OutlinedButton(onClick = { vm.setManualVin(null) }) { Text("حذف VIN دستی") }
+                        }
+                    }
+                }
+                if (showVinDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showVinDialog = false },
+                        title = { Text("ورود دستی VIN") },
+                        text = {
+                            Column {
+                                Text("شماره VIN روی بدنه یا کارت خودرو درج شده است. این مقدار از ECU خوانده نشده و همیشه با برچسب «دستی» مشخص می‌شود.", style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(
+                                    value = vinInput,
+                                    onValueChange = { vinInput = it.uppercase().take(17); vinError = null },
+                                    label = { Text("VIN (۱۷ نویسه)") }, singleLine = true, isError = vinError != null,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                                vinError?.let { Text(it, color = StatusBad, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp)) }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                val v = vinInput.trim().uppercase()
+                                if (ElmParser.isValidVin(v)) { vm.setManualVin(v); showVinDialog = false }
+                                else vinError = "VIN باید دقیقاً ۱۷ نویسه معتبر باشد؛ حروف I، O و Q در VIN به کار نمی‌روند."
+                            }) { Text("ذخیره") }
+                        },
+                        dismissButton = { OutlinedButton(onClick = { showVinDialog = false }) { Text("انصراف") } }
+                    )
                 }
             }
             // ---------- D. Connection status ----------
@@ -805,7 +859,7 @@ fun ScanScreen(vm: DiagViewModel) {
                 }
                 item {
                     DyCard {
-                        Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text("خوانده نشد") }
+                        Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text("ECU ارائه نکرد") }
                         Text("زمان اسکن: ${java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(r.atMs))}", style = MaterialTheme.typography.bodySmall)
                         if (r.freezeFrame.isNotEmpty()) {
                             Text("Freeze Frame (لحظه ثبت خطا):", fontWeight = FontWeight.Bold)
@@ -847,9 +901,11 @@ fun ScanScreen(vm: DiagViewModel) {
 }
 @Composable
 fun DtcCard(code: String, info: DtcInfo, status: DtcStatus, onClick: () -> Unit) {
+    // Red is reserved for genuinely critical faults; the mere presence
+    // of a code is not an emergency.
     val severityColor = when (info.severity) {
-        DtcSeverity.CRITICAL -> StatusBad; DtcSeverity.HIGH -> StatusBad
-        DtcSeverity.MEDIUM -> StatusWarn; DtcSeverity.LOW -> StatusInfo
+        DtcSeverity.CRITICAL -> StatusBad; DtcSeverity.HIGH -> StatusWarn
+        DtcSeverity.MEDIUM -> StatusInfo; DtcSeverity.LOW -> StatusInfo
     }
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -878,7 +934,10 @@ fun DtcDetailScreen(code: String, status: DtcStatus, onBack: () -> Unit) {
             LtrText(info.code, bold = true, color = MaterialTheme.colorScheme.primary)
             Text(info.titleFa, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        item { DyCard { Text("شرح فنی", fontWeight = FontWeight.Bold); Text(info.descriptionFa) } }
+        item { DyCard { Text("معنی کد", fontWeight = FontWeight.Bold); Text(info.descriptionFa) } }
+        if (!DtcDatabase.isWellFormed(code)) {
+            item { DyCard { Text("این کد با قالب استاندارد کد خطا مطابقت ندارد؛ لطفاً کد نمایش‌داده‌شده را بررسی کنید.", color = StatusWarn, style = MaterialTheme.typography.bodySmall) } }
+        }
         item {
             DyCard {
                 Text("شدت: ${info.severity.fa} • وضعیت: ${status.fa}")
@@ -887,11 +946,11 @@ fun DtcDetailScreen(code: String, status: DtcStatus, onBack: () -> Unit) {
         }
         item {
             SectionTitle("علل احتمالی — تشخیص قطعی نیست")
-            DyCard { info.causesFa.forEach { Text("• $it") } }
+            DyCard { info.causesFa.take(2).forEach { Text("• $it") } }
         }
         item {
-            SectionTitle("گام‌های پیشنهادی بازرسی")
-            DyCard { info.stepsFa.forEachIndexed { i, s -> Text("${faNum(i + 1)}. $s") } }
+            SectionTitle("بررسی اولیه")
+            DyCard { info.stepsFa.take(1).forEach { Text(it) } }
         }
         item {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -1088,7 +1147,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.8 (11)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.9 (12)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1174,7 +1233,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۸ (۱۱)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۹ (۱۲)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1210,7 +1269,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۸", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۹", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

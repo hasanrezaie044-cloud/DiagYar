@@ -167,7 +167,16 @@ class Elm327Engine(private val transport: ElmTransport) {
         return runCatching { connectAndInit() }.getOrDefault(false)
     }
 
+    /**
+     * Mode 09 PID 02 VIN. Cheap capability check first (09 00 bitmask):
+     * only a definitive "PID 02 unsupported" skips the request — an
+     * inconclusive 09 00 (timeout/NO DATA/clone quirk) still tries 09 02.
+     * Never throws; null means the ECU did not provide a usable VIN and
+     * must never invalidate the rest of a scan.
+     */
     suspend fun readVin(): String? {
+        val support = runCatching { send("0900", 5000) }.getOrDefault("")
+        if (ElmParser.mode09PidSupported(support, 0x02) == false) return null
         val resp = runCatching { send("0902", 8000) }.getOrDefault("")
         return ElmParser.parseVin(resp)
     }
@@ -326,7 +335,8 @@ class DemoElmTransport : ElmTransport {
             lastCmd == "07" -> "47 01 05 00 00\r>"
             lastCmd == "0A" -> "4A 00 00\r>"
             lastCmd == "04" -> "44\r>"
-            lastCmd == "0902" -> "49 02 01 49 52 4B 44 59 47 31 32 33 34 35 36 37 38\r>"
+            lastCmd == "0900" -> "49 00 BE 3E B8 11\r>"
+            lastCmd == "0902" -> "014\r0: 49 02 01 31 44 34\r1: 47 50 30 30 52 35\r2: 35 42 31 32 33 34\r3: 35 36\r>"
             lastCmd.startsWith("02") -> "NO DATA\r>"
             else -> "OK\r>"
         }

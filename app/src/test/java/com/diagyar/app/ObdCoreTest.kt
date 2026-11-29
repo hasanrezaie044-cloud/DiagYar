@@ -40,8 +40,12 @@ class ObdCoreTest {
         assertEquals(listOf(0x1A, 0xF8), ElmParser.responseBytes("41 0C 1A F8", 0x01, 0x0C))
     }
     @Test fun vinParsing() {
-        val vin = ElmParser.parseVin("49 02 01 49 52 4B 44 59 47 31 32 33 34 35 36 37 38")
-        assertNotNull(vin); assertTrue(vin!!.startsWith("IRKDYG"))
+        assertEquals("1D4GP00R55B123456",
+            ElmParser.parseVin("49 02 01 31 44 34 47 50 30 30 52 35 35 42 31 32 33 34 35 36"))
+        // The previous fixture decoded to "IRKDYG12345678": 14 chars and
+        // containing the forbidden letter I. Accepting it was the bug —
+        // a VIN is exactly 17 valid characters or it is not a VIN.
+        assertNull(ElmParser.parseVin("49 02 01 49 52 4B 44 59 47 31 32 33 34 35 36 37 38"))
     }
     @Test fun protocolParsing() {
         val p = ElmParser.parseProtocol("6")
@@ -49,7 +53,7 @@ class ObdCoreTest {
     }
     @Test fun unknownDtcIsNotInvented() {
         val info = DtcDatabase.lookup("P9999")
-        assertTrue(info.descriptionFa.contains("تأییدشده در پایگاه داده دیاگ‌یار موجود نیست"))
+        assertEquals("توضیح تأییدشده این کد در پایگاه فعلی موجود نیست.", info.descriptionFa)
         assertEquals(DtcSeverity.CRITICAL, DtcDatabase.lookup("P0335").severity)
     }
 }

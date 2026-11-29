@@ -91,7 +91,8 @@ object ElmParser {
             codes.add(code)
             i += 2
         }
-        return codes
+        // One fault reported twice in a single response is still one fault.
+        return codes.distinct()
     }
 
     fun parseDtcs(raw: String, mode: Int): List<String> {
@@ -100,17 +101,149 @@ object ElmParser {
         return decodeDtcBytes(bytes)
     }
 
-    /** Parse Mode 09 VIN (49 02 ...) multi-frame ELM output (headers off format). */
-    fun parseVin(raw: String): String? {
-        val chars = StringBuilder()
-        for (line in cleanLines(raw)) {
-            val hex = line.replace(" ", "").uppercase()
-            if (!hex.startsWith("4902")) continue
-            val bytes = hex.chunked(2).mapNotNull { it.toIntOrNull(16) }
-            bytes.drop(3).forEach { if (it in 32..126) chars.append(it.toChar()) }
+    // ------------------------------------------------------------------
+    // Mode 09 PID 02 (VIN) parsing.
+    //
+    // Root cause of the old failure: the previous parser only accepted
+    // lines starting with "4902" and any string of >= 11 chars. ELM327
+    // adapters (especially CAN) actually answer 0902 like:
+    //     014
+    //     0: 49 02 01 31 44 34
+    //     1: 47 50 30 30 52 35
+    // so every line was skipped and the VIN was always lost. Legacy
+    // protocols instead repeat "49 02 <seq>" per message, and header-on
+    // adapters prefix CAN headers and ISO-TP PCI bytes. The parser below
+    // normalizes all of these into payload bytes, rebuilds candidates
+    // with several strategies and accepts a candidate ONLY when it is a
+    // strictly valid VIN (exactly 17 chars, SAE charset without I/O/Q).
+    // Partial, duplicated, out-of-order or conflicting answers yield
+    // null ("ECU did not provide a usable VIN"), never a corrupted VIN.
+    // ------------------------------------------------------------------
+
+    /** SAE VIN charset: A-Z and 0-9, never I, O or Q; exactly 17 chars. */
+    private val VIN_PATTERN = Regex("^[A-HJ-NPR-Z0-9]{17}$")
+
+    fun isValidVin(vin: String?): Boolean = vin != null && VIN_PATTERN.matches(vin)
+
+    /**
+     * Mode 09 PID-support check against a 0900 response.
+     * Returns true/false only when a parseable bitmask came back; null
+     * when inconclusive (timeout, NO DATA, clone quirk). Callers must
+     * treat null as "unknown" and still try the VIN request — 09 00 is
+     * not implemented reliably by every clone adapter.
+     */
+    fun mode09PidSupported(raw: String, pid: Int): Boolean? {
+        val data = responseBytes(raw, 0x09, 0x00) ?: return null
+        if (data.size < 4) return null
+        return pid in PidDefinitions.parseSupported(0x00, data)
+    }
+
+    private val FRAME_NUMBER = Regex("^(\\d+)\\s*:\\s*(.*)$")
+    private val CAN_HEADERS = listOf("7E8", "7E9", "7EA", "7EB", "7EC", "7ED", "7EE", "7EF")
+
+    /** One raw ELM line -> payload bytes with all transport metadata stripped. */
+    private fun vinLineBytes(line: String): List<Int>? {
+        var s = line.trim().uppercase()
+        FRAME_NUMBER.find(s)?.let { s = it.groupValues[2] }
+        if (s.contains(' ')) {
+            val tokens = s.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) return null
+            // Tokenized CAN header, e.g. "7E8 10 14 49 02 ..." -> drop it.
+            val body = if (tokens.size > 1 && tokens[0].length == 3 &&
+                tokens[0].all { it in "0123456789ABCDEF" }) tokens.drop(1) else tokens
+            s = body.joinToString("")
         }
-        val vin = chars.toString().trim()
-        return vin.takeIf { it.length >= 11 }
+        // Continuous CAN header, e.g. "7E81014490201..." -> drop 3 nibbles.
+        if (s.length > 10 && CAN_HEADERS.any { s.startsWith(it) } && !s.startsWith("4902")) s = s.drop(3)
+        if (s.length < 2 || s.length % 2 != 0 || !s.all { it in "0123456789ABCDEF" }) return null
+        var bytes = s.chunked(2).map { it.toInt(16) }
+        // ISO-TP PCI byte(s) some header-on adapters print: single frame
+        // 0x0L, first frame 0x10 + length byte, consecutive frame 0x2N.
+        // VIN payload bytes are always >= 0x30, so this cannot eat data.
+        if (bytes.size >= 2) {
+            when (bytes[0] and 0xF0) {
+                0x00, 0x20 -> bytes = bytes.drop(1)
+                0x10 -> bytes = bytes.drop(2)
+            }
+        }
+        return bytes
+    }
+
+    private fun indexOfPair(bytes: List<Int>, a: Int, b: Int): Int {
+        for (i in 0 until bytes.size - 1) if (bytes[i] == a && bytes[i + 1] == b) return i
+        return -1
+    }
+
+    /**
+     * Reassemble and strictly validate a VIN from a raw 0902 response.
+     * Returns null for unsupported / incomplete / corrupt answers.
+     */
+    fun parseVin(raw: String): String? {
+        if (raw.isBlank()) return null
+        if (raw.uppercase().contains("NO DATA")) return null
+        val lines = cleanLines(raw)
+        // Numbered-frame integrity: when the adapter numbers frames they
+        // must be exactly 0..n-1, each once; a gap or duplicate means a
+        // frame was lost or repeated and any rebuild would be corrupt.
+        val frameNumbers = lines.mapNotNull { l ->
+            FRAME_NUMBER.find(l.trim().uppercase())?.groupValues?.get(1)?.toIntOrNull()
+        }
+        if (frameNumbers.isNotEmpty() && frameNumbers.sorted() != (0 until frameNumbers.size).toList()) return null
+
+        val entries = lines.mapNotNull { l ->
+            val num = FRAME_NUMBER.find(l.trim().uppercase())?.groupValues?.get(1)?.toIntOrNull()
+            val bytes = vinLineBytes(l) ?: return@mapNotNull null
+            num to bytes
+        }
+        if (entries.isEmpty()) return null
+        // With numbered frames present, noise lines (echo, SEARCHING...)
+        // are ignored and frames are reassembled in numeric order.
+        val segmentsInOrder = if (entries.any { it.first != null })
+            entries.filter { it.first != null }.sortedBy { it.first ?: 0 }.map { it.second }
+        else entries.map { it.second }
+        val stream = segmentsInOrder.flatten()
+
+        val candidates = linkedSetOf<String>()
+        fun addCandidate(bytes: List<Int>) {
+            if (bytes.size < 17) return
+            val text = buildString {
+                bytes.take(17).forEach { b -> append(if (b in 0x20..0x7E) b.toChar() else ' ') }
+            }
+            if (isValidVin(text)) candidates.add(text)
+        }
+
+        // Strategy A: one continuous stream containing "49 02" — CAN
+        // numbered frames, single-line answers, header/PCI-cleaned lines.
+        // The byte after 49 02 is the SAE item count (usually 0x01).
+        val idx = indexOfPair(stream, 0x49, 0x02)
+        if (idx >= 0) {
+            val payload = stream.drop(idx + 2)
+            addCandidate(payload.drop(1))
+            addCandidate(payload)
+        }
+
+        // Strategy B: legacy multi-message answers where every message
+        // repeats "49 02 <sequence>" followed by a slice of the VIN.
+        val segments = segmentsInOrder.filter { it.size >= 2 && it[0] == 0x49 && it[1] == 0x02 }
+            .map { it.drop(2) }
+        if (segments.isNotEmpty()) {
+            // Two different ECUs answering with two different complete
+            // VINs is a conflict: trust neither.
+            val complete = segments.mapNotNull { seg ->
+                listOf(seg.drop(1), seg).map { b ->
+                    buildString { b.take(17).forEach { x -> append(if (x in 0x20..0x7E) x.toChar() else ' ') } }
+                }.firstOrNull { isValidVin(it) }
+            }.distinct()
+            if (complete.size > 1) return null
+            complete.firstOrNull()?.let { candidates.add(it) }
+            addCandidate(segments.flatMap { it.drop(1) })
+            if (segments.size == 1) addCandidate(segments[0])
+            else addCandidate(segments.first().drop(1) + segments.drop(1).flatten())
+        }
+
+        // Accept only one unambiguous answer; conflicting reconstructions
+        // are rejected rather than guessed.
+        return candidates.singleOrNull()
     }
 
     /** Detect OBD protocol number from ATDPN / ATDP response. */
