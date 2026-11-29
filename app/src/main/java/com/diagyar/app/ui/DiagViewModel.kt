@@ -5,6 +5,7 @@ import android.app.Application
 import android.bluetooth.BluetoothManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.diagyar.app.core.*
 import com.diagyar.app.data.*
 import com.diagyar.app.elm.*
@@ -124,7 +125,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // Offline OBDex reference titles (CC0) for codes without a Persian entry.
-        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + crashHandler) {
             runCatching {
                 getApplication<Application>().assets.open("dtc_reference.tsv").use { DtcReference.load(it) }
             }
@@ -504,7 +505,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     fun applyBackup(backup: BackupFile, mode: RestoreMode, onResult: (Boolean, String) -> Unit) {
         safeLaunch {
             try {
-                androidx.room.withTransaction(db) {
+                db.withTransaction {
                     val plan = when (mode) {
                         RestoreMode.REPLACE -> {
                             dao.clearNotes(); dao.clearFaults(); dao.clearSessions()
