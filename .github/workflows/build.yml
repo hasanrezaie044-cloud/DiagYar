@@ -46,14 +46,14 @@ jobs:
           test -s "$RUNNER_TEMP/diagyar-release.jks"
           # Detect double-base64-encoded keystores (a common secret-paste mistake) and fix in place.
           if head -c 20 "$RUNNER_TEMP/diagyar-release.jks" | grep -qE '^[A-Za-z0-9+/=[:space:]]+$'; then
-            echo "Keystore appears double-base64-encoded; decoding once more."
+            echo "::notice::Keystore was double-base64-encoded; decoded once more."
             tr -d '\r\n[:space:]' < "$RUNNER_TEMP/diagyar-release.jks" | base64 --decode > "$RUNNER_TEMP/diagyar-release2.jks" && mv "$RUNNER_TEMP/diagyar-release2.jks" "$RUNNER_TEMP/diagyar-release.jks"
           fi
           MAGIC=$(head -c 4 "$RUNNER_TEMP/diagyar-release.jks" | od -An -tx1 | tr -d ' \n')
-          echo "Keystore size: $(stat -c%s "$RUNNER_TEMP/diagyar-release.jks") bytes, magic: $MAGIC"
+          echo "::notice::Keystore size: $(stat -c%s "$RUNNER_TEMP/diagyar-release.jks") bytes, magic: $MAGIC"
           case "$MAGIC" in
-            feedfeed) echo "Format: JKS" ;;
-            3082*|30*) echo "Format: PKCS12 (probable)" ;;
+            feedfeed) echo "::notice::Format: JKS" ;;
+            3082*|30*) echo "::notice::Format: PKCS12 (probable)" ;;
             *) echo "::warning::Unrecognized keystore magic '$MAGIC' (expected feedfeed=JKS or 3082=PKCS12). KEYSTORE_BASE64 may not contain a keystore." ;;
           esac
           echo "DIAGYAR_KEYSTORE_FILE=$RUNNER_TEMP/diagyar-release.jks" >> "$GITHUB_ENV"
@@ -62,7 +62,7 @@ jobs:
           LIST=""
           for TYPE in PKCS12 JKS; do
             if LIST=$(keytool -list -storetype "$TYPE" -keystore "$RUNNER_TEMP/diagyar-release.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1); then
-              echo "Keystore opened as $TYPE."
+              echo "::notice::Keystore opened as $TYPE."
               echo "STORETYPE=$TYPE" >> "$GITHUB_ENV"
               break
             fi
