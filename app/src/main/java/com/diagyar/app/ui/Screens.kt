@@ -539,9 +539,12 @@ fun ScanScreen(vm: DiagViewModel) {
             is ScanUiState.Scanning -> item {
                 DyCard {
                     val steps = listOf("خطاهای ذخیره‌شده (Mode 03)", "خطاهای در انتظار (Mode 07)", "خطاهای دائمی (Mode 0A)", "خواندن VIN و Freeze Frame")
-                    val current = steps.indexOfFirst { st.stepFa.contains(it.take(18)) || it.startsWith(st.stepFa.take(18)) }
-                        .let { if (it < 0) steps.indexOfFirst { s2 -> st.stepFa.contains("Mode 03") && s2.contains("03") || st.stepFa.contains("Mode 07") && s2.contains("07") || st.stepFa.contains("Mode 0A") && s2.contains("0A") || st.stepFa.contains("VIN") && s2.contains("VIN") } }
-                    val idx = if (current < 0) 0 else current
+                    val idx = when {
+                        st.stepFa.contains("Mode 07") -> 1
+                        st.stepFa.contains("Mode 0A") -> 2
+                        st.stepFa.contains("VIN") || st.stepFa.contains("Freeze") -> 3
+                        else -> 0
+                    }
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(progress = { (idx + 1) / steps.size.toFloat() },
                             modifier = Modifier.size(110.dp), strokeWidth = 9.dp, color = ElectricBlue,
