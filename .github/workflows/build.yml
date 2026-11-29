@@ -38,7 +38,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
+          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED|AssertionError|Execution failed|> Task" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
+          tail -n 25 /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::warning::CI-TAIL: $l"; done
           { echo "Automated CI failure report for commit $GITHUB_SHA"; echo '```';
             tail -n 120 /tmp/test.log /tmp/debug.log 2>/dev/null; echo '```'; } > /tmp/report.md
           gh issue create --repo "$GITHUB_REPOSITORY" --title "CI failure: $GITHUB_SHA" --body-file /tmp/report.md || true
