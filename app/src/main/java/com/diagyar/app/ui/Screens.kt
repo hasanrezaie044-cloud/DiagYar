@@ -35,6 +35,7 @@ fun faNum(v: Double, decimals: Int = 0): String {
     return s.map { c -> if (c.isDigit()) digits[c - '0'] else if (c == '.') '٫' else c }.joinToString("")
 }
 fun faNum(v: Int): String = faNum(v.toDouble(), 0)
+fun faNum(v: Long): String = faNum(v.toDouble(), 0)
 
 enum class Screen(val titleFa: String, val icon: ImageVector) {
     HOME("خانه", Icons.Filled.Home), VEHICLE("خودرو", Icons.Filled.DirectionsCar),

@@ -123,6 +123,6 @@ object ElmParser {
             7 to "ISO 15765-4 CAN (29bit 500k)", 8 to "ISO 15765-4 CAN (11bit 250k)",
             9 to "ISO 15765-4 CAN (29bit 250k)", 10 to "SAE J1939 CAN", 11 to "USER1 CAN", 12 to "USER2 CAN"
         )
-        return if (num != null && names.containsKey(num)) num.toString() to names[num]!! else null to line
+        return if (num != null && names.containsKey(num)) num.toString() to names[num]!! else (num?.toString() ?: "?") to line
     }
 }
