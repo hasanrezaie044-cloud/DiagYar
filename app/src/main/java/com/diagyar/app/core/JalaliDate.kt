@@ -18,8 +18,11 @@ object JalaliDate {
         1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178
     )
 
-    private fun div(a: Int, b: Int) = Math.floorDiv(a, b)
-    private fun mod(a: Int, b: Int) = Math.floorMod(a, b)
+    // The reference jalaali arithmetic uses truncating (C/JavaScript-style)
+    // division; Kotlin's Int division and % already truncate toward zero.
+    // Floor division here shifts some dates by a full year.
+    private fun div(a: Int, b: Int) = a / b
+    private fun mod(a: Int, b: Int) = a % b
 
     /** Julian day number of a Gregorian date. */
     private fun g2d(gy: Int, gm: Int, gd: Int): Int {
