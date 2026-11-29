@@ -60,6 +60,17 @@ jobs:
           fi
           MAGIC=$(head -c 4 "$RUNNER_TEMP/diagyar-release.jks" | od -An -tx1 | tr -d ' \n')
           echo "::notice::Keystore size: $(stat -c%s "$RUNNER_TEMP/diagyar-release.jks") bytes, magic: $MAGIC"
+          # DER integrity: header 30 82 LL LL declares total length; a short file means the
+          # KEYSTORE_BASE64 secret was truncated when pasted.
+          python3 - "$RUNNER_TEMP/diagyar-release.jks" <<'PYEOF'
+          import sys
+          data = open(sys.argv[1], 'rb').read()
+          if len(data) >= 4 and data[0] == 0x30 and data[1] == 0x82:
+              declared = 4 + int.from_bytes(data[2:4], 'big')
+              print(f"::notice::DER declared length: {declared} bytes; decoded file: {len(data)} bytes")
+              if len(data) < declared:
+                  print(f"::error::KEYSTORE_BASE64 appears TRUNCATED: decoded keystore is {declared - len(data)} bytes shorter than its DER header declares. Re-upload the complete base64 (base64 -w0 your-keystore.p12) as the KEYSTORE_BASE64 secret.")
+          PYEOF
           case "$MAGIC" in
             feedfeed) echo "::notice::Format: JKS" ;;
             3082*|30*) echo "::notice::Format: PKCS12 (probable)" ;;
