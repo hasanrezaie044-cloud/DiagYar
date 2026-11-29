@@ -174,12 +174,20 @@ fun StatCard(label: String, value: String, icon: ImageVector, modifier: Modifier
     diagnostic-pulse animation travelling across the grille. No video, no
     heavy graphics: a single infinite transition driving one Canvas dot. */
 @Composable
-fun TaraHeroImage(modifier: Modifier = Modifier) {
+fun VehicleHeroImage(profile: VehicleProfile?, modifier: Modifier = Modifier) {
+    // Per-family approved illustration: switching the vehicle changes the artwork
+    val heroRes = when {
+        profile?.modelFa?.contains("دنا") == true -> R.drawable.dena_hero
+        profile?.modelFa?.contains("پارس") == true -> R.drawable.pars_hero
+        profile?.modelFa?.contains("سورن") == true -> R.drawable.soren_hero
+        profile?.modelFa?.contains("سمند") == true -> R.drawable.samand_hero
+        else -> R.drawable.tara_hero
+    }
     val pulse = rememberInfiniteTransition(label = "taraPulse")
     val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "phase")
     val glow by pulse.animateFloat(10f, 18f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "glow")
     Box(modifier.clip(RoundedCornerShape(18.dp))) {
-        Image(painterResource(R.drawable.tara_hero), contentDescription = "تصویر خودرو تارا", modifier = Modifier.fillMaxWidth())
+        Image(painterResource(heroRes), contentDescription = "تصویر خودرو", modifier = Modifier.fillMaxWidth())
         Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val gy = size.height * 0.468f
             val pts = listOf(
@@ -268,7 +276,7 @@ fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMo
                             }
                         }
                     }
-                    TaraHeroImage(Modifier.width(118.dp))
+                    VehicleHeroImage(profile, Modifier.width(118.dp))
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(50))
@@ -371,7 +379,7 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
         item {
             Spacer(Modifier.height(10.dp))
             DyHero {
-                TaraHeroImage(Modifier.width(230.dp).align(Alignment.CenterHorizontally))
+                VehicleHeroImage(p, Modifier.width(230.dp).align(Alignment.CenterHorizontally))
                 Text(p?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده",
                     style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
                 Text(p?.trimFa ?: "", color = Navy.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -1055,7 +1063,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.6 (9)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.7 (10)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1141,7 +1149,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۶ (۹)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۷ (۱۰)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1177,7 +1185,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۶", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۷", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
