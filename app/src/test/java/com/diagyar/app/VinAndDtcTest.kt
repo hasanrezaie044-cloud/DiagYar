@@ -120,8 +120,8 @@ class VinParserTest {
     }
 
     @Test fun mode09SupportCheck() {
-        // 0xBE = 1011 1110: PID 02 bit (0x40) set.
-        assertEquals(true, ElmParser.mode09PidSupported("49 00 BE 3E B8 11\r>", 0x02))
+        // 0xFE = 1111 1110: PID 02 bit (0x40) set. (0xBE would NOT have it.)
+        assertEquals(true, ElmParser.mode09PidSupported("49 00 FE 3E B8 11\r>", 0x02))
         // 0x80: only PID 01 supported.
         assertEquals(false, ElmParser.mode09PidSupported("49 00 80 00 00 00\r>", 0x02))
         // Inconclusive answers must read as "unknown", never as "unsupported".

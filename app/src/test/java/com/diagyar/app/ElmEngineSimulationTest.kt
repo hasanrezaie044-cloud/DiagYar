@@ -38,7 +38,7 @@ private fun healthyEcu(cmd: String): String = when {
     cmd == "07" -> "NO DATA\r>"
     cmd == "0A" -> "4A 00 00\r>"
     cmd.startsWith("02") -> "NO DATA\r>"
-    cmd == "0900" -> "49 00 BE 3E B8 11\r>"
+    cmd == "0900" -> "49 00 FE 3E B8 11\r>"
     cmd == "0902" -> "014\r0: 49 02 01 31 44 34\r1: 47 50 30 30 52 35\r2: 35 42 31 32 33 34\r3: 35 36\r>"
     else -> "NO DATA\r>"
 }
