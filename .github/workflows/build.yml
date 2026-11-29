@@ -156,7 +156,8 @@ jobs:
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(ls "$SDK_DIR"/build-tools/*/apksigner | sort -V | tail -n 1)
           AAPT=$(ls "$SDK_DIR"/build-tools/*/aapt2 | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/certs.txt | head -n 6
+          grep -i "SHA-256" /tmp/certs.txt | head -n 2 | while IFS= read -r l; do echo "::notice::CERT: $l"; done
           PKG=$("$AAPT" dump badging "$APK" | sed -n "s/package: name='\([^']*\)'.*/\1/p")
           echo "Package: $PKG"
           if [ "$PKG" != "com.diagyar.app" ]; then echo "::error::Unexpected package: $PKG"; exit 1; fi
