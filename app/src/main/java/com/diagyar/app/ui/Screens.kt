@@ -3,6 +3,8 @@ package com.diagyar.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
@@ -24,6 +26,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.diagyar.app.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -186,11 +190,16 @@ fun SpecRow(label: String, value: String, ltrValue: Boolean = false, icon: Image
             Spacer(Modifier.width(10.dp))
         }
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        if (ltrValue) LtrText(value, bold = true) else Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        if (ltrValue && value.length > 20) {
+            // Long technical strings (e.g. ISO protocol) get their own LTR line
+            Column(horizontalAlignment = Alignment.End) { LtrText(value, bold = true) }
+        } else if (ltrValue) LtrText(value, bold = true)
+        else Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMore: (MorePage) -> Unit = {}) {
     val stage by vm.stage.collectAsState(); val profile by vm.profile.collectAsState()
     val demo by vm.isDemo.collectAsState(); val sessions by vm.sessions.collectAsState()
@@ -214,14 +223,14 @@ fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMo
                     Column(Modifier.weight(1f)) {
                         Text(profile?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده", style = MaterialTheme.typography.titleLarge, color = Navy)
                         Text(profile?.let { it.trimFa } ?: "برای شروع یک خودرو انتخاب کنید", color = Navy.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                             profile?.let {
-                                AssistChip(onClick = {}, label = { Text("موتور ${it.engineCode}") })
-                                AssistChip(onClick = {}, label = { Text(it.transmissionFa) })
+                                AssistChip(onClick = {}, label = { Text("موتور ${it.engineCode}", maxLines = 1) })
+                                AssistChip(onClick = {}, label = { Text(it.transmissionFa, maxLines = 1) })
                             }
                         }
                     }
-                    Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(96.dp))
+                    Image(painterResource(R.drawable.ic_car_line), contentDescription = null, modifier = Modifier.width(108.dp))
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(50))
@@ -309,6 +318,7 @@ fun ShortcutTile(title: String, subtitle: String, icon: ImageVector, modifier: M
 }
 
 /* ---------------- VEHICLE ---------------- */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePage) -> Unit = {}) {
     val selected by vm.profile.collectAsState()
@@ -323,15 +333,15 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
         item {
             Spacer(Modifier.height(10.dp))
             DyHero {
-                Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(112.dp).align(Alignment.CenterHorizontally))
+                Image(painterResource(R.drawable.ic_car_line), contentDescription = null, modifier = Modifier.width(168.dp).align(Alignment.CenterHorizontally))
                 Text(p?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده",
                     style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
                 Text(p?.trimFa ?: "", color = Navy.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.CenterHorizontally))
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
                     listOfNotNull(
                         p?.let { "موتور ${it.engineCode}" }, p?.fuelFa, p?.transmissionFa,
                         p?.let { "تولید ${faNum(it.yearFrom)} به بعد" }
-                    ).forEach { chip -> AssistChip(onClick = {}, label = { Text(chip) }, modifier = Modifier.padding(horizontal = 3.dp)) }
+                    ).forEach { chip -> AssistChip(onClick = {}, label = { Text(chip, maxLines = 1) }, modifier = Modifier.padding(horizontal = 3.dp)) }
                 }
                 Button(onClick = { showPicker = !showPicker }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(14.dp)) {
                     Text(if (showPicker) "بستن فهرست خودروها" else "تغییر خودرو")
@@ -855,9 +865,9 @@ fun LiveScreen(vm: DiagViewModel) {
                         Text("نمودار"); Switch(checked = chartMode, onCheckedChange = { chartMode = it }); Text("گیج")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { editing = !editing }) { Text("شخصی‌سازی سنسورها") }
-                    OutlinedButton(enabled = history.isNotEmpty(), onClick = { vm.saveRecording() }) { Text("ذخیره ضبط") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { editing = !editing }, modifier = Modifier.weight(1f)) { Text("شخصی‌سازی سنسورها", maxLines = 1) }
+                    OutlinedButton(enabled = history.isNotEmpty(), onClick = { vm.saveRecording() }, modifier = Modifier.weight(1f)) { Text("ذخیره ضبط", maxLines = 1) }
                 }
                 if (stage != ConnectionStage.SESSION_READY) Text("برای داده زنده ابتدا اتصال ECU را کامل کنید.", color = StatusBad, style = MaterialTheme.typography.bodySmall)
                 Text("نمونه‌برداری ترتیبی و تطبیقی است تا آداپتور ELM327 Mini اشباع نشود.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -965,14 +975,17 @@ fun SensorCard(def: PidDefinition, value: Double?, hist: List<Double>?, chartMod
             }
             if (value != null && value.isFinite()) {
                 Text("${faNum(value, if (def.unit == "V") 2 else 1)} ${def.unit}",
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Navy)
                 LinearProgressIndicator(progress = { ValueSafety.fraction(value, def.min, def.max) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
-                if (chartMode) TrendChart(hist ?: emptyList(), Turquoise, Modifier.fillMaxWidth().height(54.dp))
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = ElectricBlue, trackColor = Color(0xFFDCEBFF))
+                if (chartMode) TrendChart(hist ?: emptyList(), ElectricBlue, Modifier.fillMaxWidth().height(54.dp))
             } else {
-                Text(if (unavailable) "در دسترس نیست / پشتیبانی نمی‌شود" else "در انتظار داده…", color = StatusBad, style = MaterialTheme.typography.bodySmall)
+                Text("—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (unavailable) "پشتیبانی نمی‌شود" else "در انتظار داده", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            Row { LtrText("PID %02X".format(def.pid)); Text(" • ${def.nameEn}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text("PID %02X • ${def.nameEn}".format(def.pid), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -991,7 +1004,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.3 (6)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.4 (7)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1077,7 +1090,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۳ (۶)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۴ (۷)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1113,7 +1126,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۳", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۴", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1169,17 +1182,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
-        MorePage.CONNECT -> { BackBar(MorePage.CONNECT.titleFa) { setPage(MorePage.MENU) }; ConnectScreen(vm, hasPermission, requestPermission) }
-        MorePage.TEST -> { BackBar(MorePage.TEST.titleFa) { setPage(MorePage.MENU) }; AdapterTestScreen(vm) }
-        MorePage.HISTORY -> { BackBar(MorePage.HISTORY.titleFa) { setPage(MorePage.MENU) }; HistoryScreen(vm) }
-        MorePage.REPORT -> { BackBar(MorePage.REPORT.titleFa) { setPage(MorePage.MENU) }; ReportScreen(vm) }
-        MorePage.ENHANCED -> { BackBar(MorePage.ENHANCED.titleFa) { setPage(MorePage.MENU) }; EnhancedScreen(vm) }
-        MorePage.DEBUG -> { BackBar(MorePage.DEBUG.titleFa) { setPage(MorePage.MENU) }; DebugLogScreen(vm) }
-        MorePage.DIAGNOSTICS -> { BackBar(MorePage.DIAGNOSTICS.titleFa) { setPage(MorePage.MENU) }; CrashDiagnosticsScreen() }
-        MorePage.HELP -> { BackBar(MorePage.HELP.titleFa) { setPage(MorePage.MENU) }; HelpScreen() }
-        MorePage.ABOUT -> { BackBar(MorePage.ABOUT.titleFa) { setPage(MorePage.MENU) }; AboutScreen() }
-        MorePage.SETTINGS -> { BackBar(MorePage.SETTINGS.titleFa) { setPage(MorePage.MENU) }; SettingsScreen(vm, dark, setDark) { setPage(MorePage.DIAGNOSTICS) } }
-    }
+        MorePage.CONNECT -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.CONNECT.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { ConnectScreen(vm, hasPermission, requestPermission) } }        MorePage.TEST -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.TEST.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { AdapterTestScreen(vm) } }        MorePage.HISTORY -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.HISTORY.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { HistoryScreen(vm) } }        MorePage.REPORT -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.REPORT.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { ReportScreen(vm) } }        MorePage.ENHANCED -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.ENHANCED.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { EnhancedScreen(vm) } }        MorePage.DEBUG -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.DEBUG.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { DebugLogScreen(vm) } }        MorePage.DIAGNOSTICS -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.DIAGNOSTICS.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { CrashDiagnosticsScreen() } }        MorePage.HELP -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.HELP.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { HelpScreen() } }        MorePage.ABOUT -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.ABOUT.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { AboutScreen() } }        MorePage.SETTINGS -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.SETTINGS.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { SettingsScreen(vm, dark, setDark) { setPage(MorePage.DIAGNOSTICS) } } }    }
 }
 @Composable
 fun BackBar(title: String, onBack: () -> Unit) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DiagYar hero car: thin front-view line illustration (approved mockup motif). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp" android:height="84dp"
+    android:viewportWidth="120" android:viewportHeight="84">
+    <path android:pathData="M22,62 L28,38 C29,33 33,30 39,30 L81,30 C87,30 91,33 92,38 L98,62 C98.5,66 96,68 92,68 L86,68 L86,60 L34,60 L34,68 L28,68 C24,68 21.5,66 22,62 Z"
+        android:fillColor="#00000000" android:strokeColor="#1677E8" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M40,38 L44,31.5 L76,31.5 L80,38 Z"
+        android:fillColor="#00000000" android:strokeColor="#1677E8" android:strokeWidth="2.2" android:strokeLineJoin="round" />
+    <path android:pathData="M34,50 m-3.4,0 a3.4,3.4 0,1 1,6.8 0 a3.4,3.4 0,1 1,-6.8 0"
+        android:fillColor="#172B4D" />
+    <path android:pathData="M86,50 m-3.4,0 a3.4,3.4 0,1 1,6.8 0 a3.4,3.4 0,1 1,-6.8 0"
+        android:fillColor="#172B4D" />
+    <path android:pathData="M46,54 L74,54 M52,60 L68,60"
+        android:fillColor="#00000000" android:strokeColor="#1677E8" android:strokeWidth="2.2" android:strokeLineCap="round" />
+    <path android:pathData="M28,68 L28,73 M92,68 L92,73"
+        android:fillColor="#00000000" android:strokeColor="#1677E8" android:strokeWidth="2.4" android:strokeLineCap="round" />
+</vector>

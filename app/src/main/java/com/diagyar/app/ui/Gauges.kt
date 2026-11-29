@@ -31,43 +31,53 @@ fun CockpitGauge(
     val target = if (hasValue) ValueSafety.fraction(value!!, min, max) else 0f
     val frac by animateFloatAsState(target, tween(450), label = "gauge")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.55f), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.9f), contentAlignment = Alignment.BottomCenter) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = size.minDimension * 0.10f
-                val inset = stroke / 2 + 4f
+                val stroke = size.minDimension * 0.085f
+                val inset = stroke / 2 + 6f
                 val arcSize = Size(size.width - inset * 2, (size.height - inset) * 2)
                 val topLeft = Offset(inset, inset)
-                // Track
-                drawArc(color = Color.Gray.copy(alpha = 0.22f), startAngle = 180f, sweepAngle = 180f,
+                // Approved light-blue track
+                drawArc(color = Color(0xFFDCEBFF), startAngle = 180f, sweepAngle = 180f,
                     useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                // Value
-                if (frac > 0.001f) drawArc(color = accent, startAngle = 180f, sweepAngle = 180f * frac,
-                    useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                // Needle
-                val angle = Math.toRadians((180 + 180f * frac).toDouble())
+                // Ticks
                 val cx = size.width / 2f; val cy = size.height
-                val len = size.minDimension * 0.62f
-                drawLine(color = accent, start = Offset(cx, cy),
-                    end = Offset(cx + (cos(angle) * len).toFloat(), cy + (sin(angle) * len).toFloat()),
-                    strokeWidth = 4f, cap = StrokeCap.Round)
-                drawCircle(color = accent, radius = 6f, center = Offset(cx, cy))
+                val rOut = size.minDimension * 0.86f
+                for (i in 0..10) {
+                    val a = Math.toRadians((180 + 18.0 * i))
+                    val inner = if (i % 5 == 0) 0.80f else 0.86f
+                    drawLine(color = Navy.copy(alpha = 0.35f),
+                        start = Offset(cx + (cos(a) * rOut * inner).toFloat(), cy + (sin(a) * rOut * inner).toFloat()),
+                        end = Offset(cx + (cos(a) * rOut).toFloat(), cy + (sin(a) * rOut).toFloat()),
+                        strokeWidth = if (i % 5 == 0) 3.5f else 2f, cap = StrokeCap.Round)
+                }
                 if (redlineFrom != null) {
                     val rf = ValueSafety.fraction(redlineFrom, min, max)
                     val ra = Math.toRadians((180 + 180f * rf).toDouble())
-                    val r = size.minDimension * 0.80f
-                    drawLine(color = StatusBad, start = Offset(cx + (cos(ra) * r * 0.92).toFloat(), cy + (sin(ra) * r * 0.92).toFloat()),
-                        end = Offset(cx + (cos(ra) * r).toFloat(), cy + (sin(ra) * r).toFloat()), strokeWidth = 5f)
+                    drawLine(color = StatusBad, start = Offset(cx + (cos(ra) * rOut * 0.78).toFloat(), cy + (sin(ra) * rOut * 0.78).toFloat()),
+                        end = Offset(cx + (cos(ra) * rOut).toFloat(), cy + (sin(ra) * rOut).toFloat()), strokeWidth = 5f, cap = StrokeCap.Round)
+                }
+                // Value arc
+                if (frac > 0.001f) drawArc(color = ElectricBlue, startAngle = 180f, sweepAngle = 180f * frac,
+                    useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                // Navy needle only when a real value exists
+                if (hasValue) {
+                    val angle = Math.toRadians((180 + 180f * frac).toDouble())
+                    val len = size.minDimension * 0.66f
+                    drawLine(color = Navy, start = Offset(cx, cy),
+                        end = Offset(cx + (cos(angle) * len).toFloat(), cy + (sin(angle) * len).toFloat()),
+                        strokeWidth = 5f, cap = StrokeCap.Round)
+                    drawCircle(color = Navy, radius = 7f, center = Offset(cx, cy))
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (hasValue) faNum(value!!, if (unit == "V") 1 else 0) else "ـــ",
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                    color = if (hasValue) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                Text(if (hasValue) faNum(value!!, if (unit == "V") 1 else 0) else "—",
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = Navy)
                 Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!hasValue) Text("در دسترس نیست", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        if (!hasValue) Text("در انتظار داده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
