@@ -1,5 +1,6 @@
 package com.diagyar.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,8 +57,20 @@ fun DyCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() ->
 }
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+    Row(Modifier.padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(19.dp).clip(RoundedCornerShape(2.dp)).background(ElectricBlue))
+        Spacer(Modifier.width(9.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Navy)
+    }
+}
+
+/** Consistent page header used at the top of secondary pages: back affordance + title + subtitle. */
+@Composable
+fun PageHeader(title: String, subtitle: String? = null) {
+    Column(Modifier.padding(top = 14.dp, bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = Navy)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 @Composable
 fun LtrText(text: String, bold: Boolean = false, color: Color = Color.Unspecified) {
@@ -239,6 +252,7 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
     var engine by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     val p = selected
+    BackHandler(enabled = showPicker) { showPicker = false }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // ---------- A. Vehicle identity ----------
         item {
@@ -366,7 +380,7 @@ fun ConnectScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: 
     LaunchedEffect(Unit) { devices = vm.pairedDevices() }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            SectionTitle("اتصال آداپتور ELM327")
+            PageHeader("اتصال آداپتور ELM327", "آداپتور مناسب را انتخاب کنید؛ اتصال خودکار به دستگاه ناشناس انجام نمی‌شود.")
             DyCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size((54 * scale).dp).clip(CircleShape)
@@ -514,6 +528,7 @@ fun ScanScreen(vm: DiagViewModel) {
     var selectedCode by remember { mutableStateOf<Pair<String, DtcStatus>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var clearMsg by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = selectedCode != null) { selectedCode = null }
     selectedCode?.let { (code, status) ->
         DtcDetailScreen(code, status) { selectedCode = null }; return
     }
@@ -806,7 +821,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.2 (5)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.3 (6)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -892,7 +907,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۲ (۵)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۳ (۶)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -911,6 +926,7 @@ fun AboutScreen() {
 /* ---------------- MORE (hub + secondary pages) ---------------- */
 @Composable
 fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () -> Unit, dark: Boolean, setDark: (Boolean) -> Unit, page: MorePage, setPage: (MorePage) -> Unit) {
+    BackHandler(enabled = page != MorePage.MENU) { setPage(MorePage.MENU) }
     when (page) {
         MorePage.MENU -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { SectionTitle("بیشتر") }

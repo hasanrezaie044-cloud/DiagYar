@@ -5,8 +5,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,6 +57,29 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var currentTab by remember { mutableStateOf(Tab.HOME) }
                     var morePage by remember { mutableStateOf(MorePage.MENU) }
+                    var showExitDialog by remember { mutableStateOf(false) }
+                    // Root back policy: inner screens/dialogs consume Back first
+                    // (their BackHandlers/dialogs are composed deeper). Here:
+                    // secondary tab -> Home; Home -> exit confirmation dialog.
+                    BackHandler {
+                        when {
+                            currentTab != Tab.HOME -> currentTab = Tab.HOME
+                            else -> showExitDialog = true
+                        }
+                    }
+                    if (showExitDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showExitDialog = false },
+                            title = { Text("خروج از دیاگ‌یار؟") },
+                            text = { Text("آیا مطمئن هستید که می‌خواهید از برنامه خارج شوید؟") },
+                            confirmButton = {
+                                Button(onClick = { showExitDialog = false; this@MainActivity.finish() }) { Text("خروج از برنامه") }
+                            },
+                            dismissButton = {
+                                OutlinedButton(onClick = { showExitDialog = false }) { Text("ادامه کار") }
+                            }
+                        )
+                    }
                     Scaffold(
                         bottomBar = {
                             NavigationBar {
@@ -69,7 +97,10 @@ class MainActivity : ComponentActivity() {
                         Surface(Modifier.padding(padding)) {
                             // Navigation never tears down the ViewModel/engine:
                             // switching tabs cannot disconnect the ECU or spawn polling loops.
-                            when (currentTab) {
+                            AnimatedContent(targetState = currentTab,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "tab") { animatedTab ->
+                            when (animatedTab) {
                                 Tab.HOME -> HomeScreen(vm, go = { currentTab = it }, goConnect = { morePage = MorePage.CONNECT; currentTab = Tab.MORE }, goMore = { morePage = it; currentTab = Tab.MORE })
                                 Tab.SCAN -> ScanScreen(vm)
                                 Tab.LIVE -> LiveScreen(vm)
@@ -78,6 +109,7 @@ class MainActivity : ComponentActivity() {
                                     { permissionLauncher.launch(neededPermissions()) }, dark,
                                     { v -> lifecycleScope.launch { runCatching { vm.settings.setDark(v) } } },
                                     morePage, { morePage = it })
+                            }
                             }
                         }
                     }

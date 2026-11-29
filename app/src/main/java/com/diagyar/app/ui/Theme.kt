@@ -1,6 +1,7 @@
 package com.diagyar.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -8,6 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diagyar.app.R
 
@@ -73,11 +75,26 @@ private val DarkColors = darkColorScheme(
     error = StatusBad, outline = Color(0xFF2A3A5F)
 )
 
+/** DiagYar spacing scale (dp): one rhythm for every screen. */
+object DySpacing {
+    const val XS = 4; const val SM = 8; const val MD = 12; const val LG = 16
+    const val XL = 20; const val XXL = 24; const val SCREEN = 16
+}
+
+private val DyShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
 @Composable
 fun DiagYarTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
         typography = dyTypography(),
+        shapes = DyShapes,
         content = content
     )
 }
