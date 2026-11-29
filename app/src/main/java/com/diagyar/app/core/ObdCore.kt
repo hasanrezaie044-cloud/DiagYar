@@ -146,3 +146,46 @@ object ValueSafety {
         return if (v < def.min - tol || v > def.max + tol) null else v
     }
 }
+
+/**
+ * Safe Persian digit conversion.
+ *
+ * ROOT-CAUSE NOTE (v1.2.0 crash, Samsung SM-S711B / Android 16):
+ * String.format() under a Persian/Arabic default locale ALREADY localizes
+ * digits, e.g. "%.0f".format(1728.0) -> "۱۷۲۸". A formatter that then does
+ * `if (c.isDigit()) digits[c - '0']` explodes: Char.isDigit() is true for
+ * Persian digits (U+06F0..U+06F9) but (c - '0') is ~1728, indexing a
+ * 10-element array -> ArrayIndexOutOfBoundsException on the main thread.
+ *
+ * This implementation is immune: it formats with Locale.US (always ASCII)
+ * and maps ONLY the three known digit blocks, character by character.
+ * A whole number is never used as an array index.
+ */
+object PersianNumbers {
+    private const val FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹" // U+06F0..U+06F9
+
+    /** Converts any ASCII / Arabic-Indic / Persian digits in [text] to Persian digits. Null/empty safe. */
+    fun convert(text: String?): String {
+        if (text.isNullOrEmpty()) return text ?: ""
+        val sb = StringBuilder(text.length)
+        for (c in text) {
+            sb.append(
+                when {
+                    c in '0'..'9' -> FA_DIGITS[c - '0']
+                    c in '٠'..'٩' -> FA_DIGITS[c - '٠'] // Arabic-Indic U+0660..U+0669
+                    c in '۰'..'۹' -> FA_DIGITS[c - '۰'] // Persian U+06F0..U+06F9 (idempotent)
+                    c == '.' -> '٫'
+                    else -> c // sign, spaces, separators and letters preserved untouched
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    /** Formats a number with Locale.US first (guaranteed ASCII digits), then converts safely. */
+    fun format(value: Double, decimals: Int = 0): String {
+        if (!value.isFinite()) return "ـــ"
+        val ascii = String.format(java.util.Locale.US, "%.${decimals}f", value)
+        return convert(ascii)
+    }
+}

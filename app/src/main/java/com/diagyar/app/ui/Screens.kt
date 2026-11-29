@@ -30,14 +30,10 @@ import com.diagyar.app.report.PdfExporter
 import com.diagyar.app.vehicle.*
 import kotlinx.coroutines.launch
 
-fun faNum(v: Double, decimals: Int = 0): String {
-    if (!v.isFinite()) return "ـــ"
-    val s = "%.${decimals}f".format(v)
-    val digits = charArrayOf('۰','۱','۲','۳','۴','۵','۶','۷','۸','۹')
-    return s.map { c -> if (c.isDigit()) digits[c - '0'] else if (c == '.') '٫' else c }.joinToString("")
-}
-fun faNum(v: Int): String = faNum(v.toDouble(), 0)
-fun faNum(v: Long): String = faNum(v.toDouble(), 0)
+// Delegates to the crash-proof core formatter (see PersianNumbers for the v1.2.0 root cause).
+fun faNum(v: Double, decimals: Int = 0): String = PersianNumbers.format(v, decimals)
+fun faNum(v: Int): String = PersianNumbers.format(v.toDouble(), 0)
+fun faNum(v: Long): String = PersianNumbers.format(v.toDouble(), 0)
 
 enum class Tab(val titleFa: String, val icon: ImageVector) {
     HOME("خانه", Icons.Filled.Home), SCAN("عیب‌یابی", Icons.Filled.MedicalServices),
@@ -649,7 +645,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.0 (3)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.1 (4)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")

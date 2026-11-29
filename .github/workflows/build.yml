@@ -41,9 +41,9 @@ jobs:
           BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
           echo "$BADGE"
           echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='3'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.0'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::Debug APK verified: com.diagyar.app, versionName 1.2.0, versionCode 3."
+          echo "$BADGE" | grep -q "versionCode='4'" || { echo "::error::versionCode is not 3"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.1'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
+          echo "::notice::Debug APK verified: com.diagyar.app, versionName 1.2.1, versionCode 4."
       - name: Validate signing secrets (fail clearly, never fall back to debug signing)
         run: |
           missing=0
@@ -196,9 +196,9 @@ jobs:
           BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
           echo "$BADGE"
           echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='3'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.0'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::TEST-SIGNED APK verified: com.diagyar.app v1.2.0 (3), signature OK (temporary test key)."
+          echo "$BADGE" | grep -q "versionCode='4'" || { echo "::error::versionCode is not 3"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.1'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
+          echo "::notice::TEST-SIGNED APK verified: com.diagyar.app v1.2.1 (4), signature OK (temporary test key)."
       - name: Upload TEST-SIGNED release APK (NOT production)
         uses: actions/upload-artifact@v4
         with: { name: DiagYar-TEST-SIGNED-RELEASE-APK, path: app/build/outputs/apk/release/DiagYar-TEST-SIGNED-RELEASE.apk }
