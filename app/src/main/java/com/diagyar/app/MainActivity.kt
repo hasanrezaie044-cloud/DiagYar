@@ -70,10 +70,10 @@ class MainActivity : ComponentActivity() {
                             // Navigation never tears down the ViewModel/engine:
                             // switching tabs cannot disconnect the ECU or spawn polling loops.
                             when (currentTab) {
-                                Tab.HOME -> HomeScreen(vm, go = { currentTab = it }, goConnect = { morePage = MorePage.CONNECT; currentTab = Tab.MORE })
+                                Tab.HOME -> HomeScreen(vm, go = { currentTab = it }, goConnect = { morePage = MorePage.CONNECT; currentTab = Tab.MORE }, goMore = { morePage = it; currentTab = Tab.MORE })
                                 Tab.SCAN -> ScanScreen(vm)
                                 Tab.LIVE -> LiveScreen(vm)
-                                Tab.VEHICLE -> VehicleScreen(vm)
+                                Tab.VEHICLE -> VehicleScreen(vm, goTab = { currentTab = it }, goMore = { morePage = it; currentTab = Tab.MORE })
                                 Tab.MORE -> MoreScreen(vm, hasPermState.value,
                                     { permissionLauncher.launch(neededPermissions()) }, dark,
                                     { v -> lifecycleScope.launch { runCatching { vm.settings.setDark(v) } } },

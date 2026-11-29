@@ -26,24 +26,6 @@ jobs:
         run: |
           set -o pipefail
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log
-      - name: Build debug APK (comparison)
-        run: gradle :app:assembleDebug --stacktrace
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with: { name: DiagYar-Debug-APK, path: app/build/outputs/apk/debug/*.apk }
-      - name: Verify debug APK (package and version)
-        run: |
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-          test -s "$APK" || { echo "::error::Debug APK missing or empty"; exit 1; }
-          echo "::notice::Debug APK: $APK ($(stat -c%s "$APK") bytes)"
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          AAPT=$(ls "$SDK_DIR"/build-tools/*/aapt2 | sort -V | tail -n 1)
-          BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
-          echo "$BADGE"
-          echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='5'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.2'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::Debug APK verified: com.diagyar.app, versionName 1.2.2, versionCode 5."
       - name: Validate signing secrets (fail clearly, never fall back to debug signing)
         run: |
           missing=0
@@ -161,48 +143,16 @@ jobs:
           PKG=$("$AAPT" dump badging "$APK" | sed -n "s/package: name='\([^']*\)'.*/\1/p")
           echo "Package: $PKG"
           if [ "$PKG" != "com.diagyar.app" ]; then echo "::error::Unexpected package: $PKG"; exit 1; fi
+          BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
+          echo "$BADGE"
+          echo "$BADGE" | grep -q "versionCode='5'" || { echo "::error::versionCode is not 5"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.2'" || { echo "::error::versionName is not 1.2.2"; exit 1; }
+          echo "::notice::Release APK verified: com.diagyar.app, versionName 1.2.2, versionCode 5, signature OK (DiagYar keystore)."
           mv "$APK" app/build/outputs/apk/release/DiagYar-release-signed.apk
       - name: Upload signed release APK
         if: steps.origsign.outcome == 'success'
         uses: actions/upload-artifact@v4
-        with: { name: DiagYar-Signed-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
-      - name: Build TEST-SIGNED release APK (temporary keystore, NOT production)
-        run: |
-          # Ephemeral test keystore generated in the runner temp dir and deleted afterwards.
-          # It is NOT the owner's release identity and can NEVER update an installation
-          # signed with the original release key.
-          TESTKS="$RUNNER_TEMP/diagyar-TEST-ONLY.jks"
-          keytool -genkeypair -v -keystore "$TESTKS" -storetype PKCS12 \
-            -alias DiagYarTestOnly -keyalg RSA -keysize 2048 -validity 30 \
-            -storepass DiagYarTestOnly123 -keypass DiagYarTestOnly123 \
-            -dname "CN=DiagYar TEST ONLY, OU=CI, O=DiagYar, C=IR" > /dev/null 2>&1
-          export DIAGYAR_KEYSTORE_FILE="$TESTKS"
-          export KEYSTORE_PASSWORD=DiagYarTestOnly123
-          export KEY_PASSWORD=DiagYarTestOnly123
-          export KEY_ALIAS=DiagYarTestOnly
-          gradle :app:assembleRelease --stacktrace
-          APK=$(ls app/build/outputs/apk/release/*release*.apk | head -n 1)
-          test -s "$APK"
-          mv "$APK" app/build/outputs/apk/release/DiagYar-TEST-SIGNED-RELEASE.apk
-          rm -f "$TESTKS"
-          echo "::notice::Built DiagYar-TEST-SIGNED-RELEASE.apk with a temporary CI keystore (alias DiagYarTestOnly)."
-      - name: Verify TEST-SIGNED release APK
-        run: |
-          APK=app/build/outputs/apk/release/DiagYar-TEST-SIGNED-RELEASE.apk
-          test -s "$APK" || { echo "::error::TEST-SIGNED APK missing or empty"; exit 1; }
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          APKSIGNER=$(ls "$SDK_DIR"/build-tools/*/apksigner | sort -V | tail -n 1)
-          AAPT=$(ls "$SDK_DIR"/build-tools/*/aapt2 | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose "$APK" | head -n 3
-          BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
-          echo "$BADGE"
-          echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='5'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.2'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::TEST-SIGNED APK verified: com.diagyar.app v1.2.2 (5), signature OK (temporary test key)."
-      - name: Upload TEST-SIGNED release APK (NOT production)
-        uses: actions/upload-artifact@v4
-        with: { name: DiagYar-TEST-SIGNED-RELEASE-APK, path: app/build/outputs/apk/release/DiagYar-TEST-SIGNED-RELEASE.apk }
+        with: { name: DiagYar-1.2.2-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/diagyar-release.jks"
