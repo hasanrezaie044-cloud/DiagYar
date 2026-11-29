@@ -28,6 +28,9 @@ jobs:
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log
       - name: Build debug APK (comparison)
         run: gradle :app:assembleDebug --stacktrace
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with: { name: DiagYar-Debug-APK, path: app/build/outputs/apk/debug/*.apk }
       - name: Validate signing secrets (fail clearly, never fall back to debug signing)
         run: |
           missing=0
@@ -113,9 +116,6 @@ jobs:
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with: { name: DiagYar-Signed-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with: { name: DiagYar-Debug-APK, path: app/build/outputs/apk/debug/*.apk }
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/diagyar-release.jks"
