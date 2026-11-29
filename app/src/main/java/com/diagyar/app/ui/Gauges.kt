@@ -94,15 +94,24 @@ fun TrendChart(values: List<Double>, color: Color, modifier: Modifier = Modifier
             androidx.compose.animation.core.tween(900),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "glow")
     Canvas(modifier) {
-        if (clean.size < 2) return@Canvas
-        val min = clean.min(); val max = clean.max(); val range = (max - min).takeIf { it > 0 } ?: 1.0
         val pad = 10f
         val w = size.width - pad * 2; val h = size.height - pad * 2
-        // Faint horizontal grid (approved dynamic chart)
+        // Faint horizontal grid (approved dynamic chart) - always drawn
         for (i in 1..3) {
             val y = pad + h * i / 4f
             drawLine(Navy.copy(alpha = 0.07f), Offset(pad, y), Offset(pad + w, y), strokeWidth = 1.5f)
         }
+        if (clean.size < 2) {
+            // Standby state: flat baseline + pulsing dot, no fabricated data
+            val cy = pad + h / 2f
+            drawLine(color.copy(alpha = 0.45f), Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 2.5f, cap = StrokeCap.Round)
+            val c = Offset(size.width / 2f, cy)
+            drawCircle(color.copy(alpha = 0.20f), glow, c)
+            drawCircle(Color.White, 6.5f, c)
+            drawCircle(color, 4.5f, c)
+            return@Canvas
+        }
+        val min = clean.min(); val max = clean.max(); val range = (max - min).takeIf { it > 0 } ?: 1.0
         fun point(i: Int, v: Double) = Offset(pad + w * i / (clean.size - 1), pad + h * (1 - (v - min) / range).toFloat())
         // Smooth path through midpoints (quadratic smoothing, no pencil look)
         val line = androidx.compose.ui.graphics.Path()

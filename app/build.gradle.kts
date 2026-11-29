@@ -10,8 +10,8 @@ android {
         applicationId = "com.diagyar.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.2.5"
+        versionCode = 9
+        versionName = "1.2.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Signed only when CI provides the keystore via env vars (never committed, never debug-signed).

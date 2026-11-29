@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.diagyar.app.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -166,6 +169,43 @@ fun StatCard(label: String, value: String, icon: ImageVector, modifier: Modifier
     }
 }
 
+
+/** Approved Tara illustration (bundled asset) with a lightweight native
+    diagnostic-pulse animation travelling across the grille. No video, no
+    heavy graphics: a single infinite transition driving one Canvas dot. */
+@Composable
+fun TaraHeroImage(modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "taraPulse")
+    val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    val glow by pulse.animateFloat(10f, 18f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "glow")
+    Box(modifier.clip(RoundedCornerShape(18.dp))) {
+        Image(painterResource(R.drawable.tara_hero), contentDescription = "تصویر خودرو تارا", modifier = Modifier.fillMaxWidth())
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            val gy = size.height * 0.468f
+            val pts = listOf(
+                Offset(size.width * 0.08f, gy), Offset(size.width * 0.40f, gy),
+                Offset(size.width * 0.445f, gy - size.height * 0.05f), Offset(size.width * 0.49f, gy),
+                Offset(size.width * 0.92f, gy)
+            )
+            val path = androidx.compose.ui.graphics.Path()
+            path.moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { path.lineTo(it.x, it.y) }
+            drawPath(path, ElectricBlue.copy(alpha = 0.55f), style = Stroke(3f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            // travelling node
+            val total = pts.zipWithNext { a, b -> (b - a).getDistance() }.sum()
+            var acc = 0f; var dot = pts.last(); val target = total * phase
+            for (i in 0 until pts.size - 1) {
+                val seg = (pts[i + 1] - pts[i]).getDistance()
+                if (acc + seg >= target) { val r = if (seg == 0f) 0f else (target - acc) / seg; dot = pts[i] + (pts[i + 1] - pts[i]) * r; break }
+                acc += seg
+            }
+            drawCircle(ElectricBlue.copy(alpha = 0.25f), glow, dot)
+            drawCircle(Color.White, 7f, dot)
+            drawCircle(ElectricBlue, 5f, dot)
+            drawCircle(ElectricBlue, 4.5f, Offset(size.width / 2f, gy))
+        }
+    }
+}
+
 @Composable
 fun DyHero(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     // Signature blue-tinted hero surface (layered composition, not a plain white card).
@@ -228,7 +268,7 @@ fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMo
                             }
                         }
                     }
-                    Image(painterResource(R.drawable.ic_car_line), contentDescription = null, modifier = Modifier.width(108.dp))
+                    TaraHeroImage(Modifier.width(118.dp))
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(50))
@@ -331,7 +371,7 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
         item {
             Spacer(Modifier.height(10.dp))
             DyHero {
-                Image(painterResource(R.drawable.ic_car_line), contentDescription = null, modifier = Modifier.width(168.dp).align(Alignment.CenterHorizontally))
+                TaraHeroImage(Modifier.width(230.dp).align(Alignment.CenterHorizontally))
                 Text(p?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده",
                     style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
                 Text(p?.trimFa ?: "", color = Navy.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -905,7 +945,7 @@ fun LiveScreen(vm: DiagViewModel) {
                 }
             }
         }
-        if (rpmDef != null && (history[rpmDef.pid]?.size ?: 0) > 1 && !chartMode) item {
+        if (rpmDef != null && !chartMode) item {
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(14.dp)) {
@@ -920,6 +960,7 @@ fun LiveScreen(vm: DiagViewModel) {
                         }
                     }
                     TrendChart(history[rpmDef.pid] ?: emptyList(), ElectricBlue, Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp))
+                    if ((history[rpmDef.pid]?.size ?: 0) < 2) Text("در انتظار داده — پس از شروع پایش، موج زنده اینجا رسم می‌شود.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -1014,7 +1055,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.5 (8)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.6 (9)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1100,7 +1141,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۵ (۸)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۶ (۹)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1136,7 +1177,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۵", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۶", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
