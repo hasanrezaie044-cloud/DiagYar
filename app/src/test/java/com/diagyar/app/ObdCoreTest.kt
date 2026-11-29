@@ -7,11 +7,11 @@ import org.junit.Test
 class ObdCoreTest {
     @Test fun rpmCalculation() {
         val def = PidDefinitions.byPid(0x0C)!!
-        // SAE J1979 acceptance vector: raw 0x1AF8 (6912) -> 1728.0 rpm.
-        // NOTE: a figure of "3200 rpm for 0x1AF8" that occasionally appears
-        // in requirements and blog posts is arithmetically wrong for the
-        // standard formula ((A*256)+B)/4, so the correct value is asserted.
-        assertEquals(1728.0, def.formula(listOf(0x1A, 0xF8))!!, 0.001)
+        // SAE J1979: ((A*256)+B)/4. 0x1AF8 = 6904 -> 1726.0 rpm exactly.
+        // NOTE: figures like "3200 rpm for raw 0x1AF8" that appear in some
+        // blog posts / briefs are arithmetically wrong for this formula;
+        // 3200 rpm corresponds to raw 0x3200, asserted below.
+        assertEquals(1726.0, def.formula(listOf(0x1A, 0xF8))!!, 0.001)
         assertEquals(3200.0, def.formula(listOf(0x32, 0x00))!!, 0.001) // 0x3200 = 12800 / 4
     }
     @Test fun coolantTemp() {
