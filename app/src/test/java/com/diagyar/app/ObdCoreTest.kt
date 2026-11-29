@@ -53,3 +53,34 @@ class ObdCoreTest {
         assertEquals(DtcSeverity.CRITICAL, DtcDatabase.lookup("P0335").severity)
     }
 }
+
+class ObdSafetyTest {
+    @Test fun malformedDtcResponseNeverCrashes() {
+        assertEquals(emptyList<String>(), ElmParser.parseDtcs("GARBAGE !!!", 0x03))
+        assertEquals(emptyList<String>(), ElmParser.parseDtcs("43", 0x03))
+        assertEquals(emptyList<String>(), ElmParser.decodeDtcBytes(listOf(0x03)))
+        assertEquals(emptyList<String>(), ElmParser.decodeDtcBytes(emptyList()))
+        assertEquals(emptyList<String>(), ElmParser.parseDtcs("NO DATA", 0x07))
+    }
+    @Test fun invalidNumericValuesRejected() {
+        assertFalse(ValueSafety.isValid(Double.NaN))
+        assertFalse(ValueSafety.isValid(Double.POSITIVE_INFINITY))
+        assertFalse(ValueSafety.isValid(null))
+        val rpm = PidDefinitions.byPid(0x0C)!!
+        assertNull(ValueSafety.sanitize(Double.NaN, rpm))
+        assertNull(ValueSafety.sanitize(Double.POSITIVE_INFINITY, rpm))
+        assertNull(ValueSafety.sanitize(999999.0, rpm))
+        assertEquals(1500.0, ValueSafety.sanitize(1500.0, rpm)!!, 0.001)
+    }
+    @Test fun gaugeFractionAlwaysSafeForCompose() {
+        assertEquals(0f, ValueSafety.fraction(Double.NaN, 0.0, 100.0), 0.0001f)
+        assertEquals(0f, ValueSafety.fraction(Double.POSITIVE_INFINITY, 0.0, 100.0), 0.0001f)
+        assertEquals(0f, ValueSafety.fraction(50.0, 100.0, 100.0), 0.0001f) // zero denominator
+        assertEquals(1f, ValueSafety.fraction(500.0, 0.0, 100.0), 0.0001f)  // out of range clamped
+        assertEquals(0f, ValueSafety.fraction(-5.0, 0.0, 100.0), 0.0001f)
+        assertEquals(0.5f, ValueSafety.fraction(50.0, 0.0, 100.0), 0.0001f)
+    }
+    @Test fun unsupportedPidFormulaOnEmptyDataIsNull() {
+        PidDefinitions.ALL.forEach { def -> assertNull(def.formula(emptyList())) }
+    }
+}

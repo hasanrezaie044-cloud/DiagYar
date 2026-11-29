@@ -49,9 +49,18 @@ class Elm327Engine(private val transport: ElmTransport) {
 
     suspend fun send(cmd: String, timeoutMs: Long = 5000): String = mutex.withLock {
         addLog("TX", cmd)
-        transport.write(cmd)
-        val resp = withTimeoutOrNull(timeoutMs) { transport.readUntilPrompt(timeoutMs) }
-            ?: throw IOException("Timeout waiting for ELM327 response to $cmd")
+        try {
+            transport.write(cmd)
+        } catch (e: IOException) { onTransportLost(e); throw e }
+        val resp = try {
+            withTimeoutOrNull(timeoutMs) { transport.readUntilPrompt(timeoutMs) }
+                ?: throw IOException("Timeout waiting for ELM327 response to $cmd")
+        } catch (e: IOException) {
+            // Timeout alone does not prove disconnection; socket errors do.
+            if (e.message?.contains("disconnect", true) == true || e.message?.contains("Socket", true) == true ||
+                e.message?.contains("Broken pipe", true) == true) onTransportLost(e)
+            throw e
+        }
         addLog("RX", resp.replace("\r", "\\r").replace("\n", "\\n").take(400))
         resp
     }
@@ -87,22 +96,68 @@ class Elm327Engine(private val transport: ElmTransport) {
         return all
     }
 
+    /** Never throws: null means unavailable/unsupported/corrupt — other PIDs keep working. */
     suspend fun readPid(def: PidDefinition): Double? {
-        val resp = runCatching { send(def.request, 4000) }.getOrDefault("") 
-        val data = ElmParser.responseBytes(resp, 0x01, def.pid) ?: return null
-        return def.formula(data)
+        val resp = try { send(def.request, 4000) } catch (e: Exception) {
+            if (e is IOException) onTransportLost(e)
+            return null
+        }
+        val data = runCatching { ElmParser.responseBytes(resp, 0x01, def.pid) }.getOrNull() ?: return null
+        val raw = runCatching { def.formula(data) }.getOrNull()
+        return ValueSafety.sanitize(raw, def)
     }
 
-    suspend fun readDtcs(mode: Int): List<String> {
-        require(mode in listOf(0x03, 0x07, 0x0A))
-        val resp = runCatching { send("%02X".format(mode), 6000) }.getOrDefault("")
-        if (resp.contains("NO DATA", true)) return emptyList()
-        return ElmParser.parseDtcs(resp, mode)
+    @Volatile private var transportLostListener: ((String) -> Unit)? = null
+    fun setOnTransportLost(listener: ((String) -> Unit)?) { transportLostListener = listener }
+    private fun onTransportLost(e: IOException) {
+        _stage.value = ConnectionStage.BT_DISCONNECTED
+        transportLostListener?.invoke(e.message ?: "ارتباط قطع شد")
     }
+
+    /** Distinct outcomes: a failed read is NEVER reported as "no faults". */
+    sealed interface DtcReadResult {
+        data class Codes(val codes: List<String>) : DtcReadResult
+        data object NoFaults : DtcReadResult
+        data object NoData : DtcReadResult
+        data object Unsupported : DtcReadResult
+        data object Timeout : DtcReadResult
+        data class Error(val message: String) : DtcReadResult
+    }
+
+    suspend fun readDtcs(mode: Int): DtcReadResult {
+        require(mode in listOf(0x03, 0x07, 0x0A))
+        val cmd = "%02X".format(mode)
+        val resp = try { send(cmd, 6000) } catch (e: IOException) {
+            return if (e.message?.contains("Timeout", true) == true || e.message?.contains("No ELM prompt", true) == true)
+                DtcReadResult.Timeout else DtcReadResult.Error(e.message ?: "خطای ارتباط")
+        } catch (e: Exception) { return DtcReadResult.Error(e.message ?: "خطای نامشخص") }
+        return when {
+            resp.contains("NO DATA", true) -> DtcReadResult.NoData
+            resp.contains("UNABLE TO CONNECT", true) -> DtcReadResult.Error("ECU پاسخ نمی‌دهد (UNABLE TO CONNECT)")
+            resp.contains("7F", true) && ElmParser.responseBytes(resp, mode) == null -> DtcReadResult.Unsupported
+            ElmParser.responseBytes(resp, mode) == null -> DtcReadResult.Unsupported
+            else -> {
+                val codes = runCatching { ElmParser.parseDtcs(resp, mode) }.getOrDefault(emptyList())
+                if (codes.isEmpty()) DtcReadResult.NoFaults else DtcReadResult.Codes(codes)
+            }
+        }
+    }
+
+    @Deprecated("Use readDtcs returning DtcReadResult")
+    suspend fun readDtcCodes(mode: Int): List<String> =
+        (readDtcs(mode) as? DtcReadResult.Codes)?.codes ?: emptyList()
 
     suspend fun clearDtcs(): Boolean {
-        val resp = runCatching { send("04", 6000) }.getOrDefault("")
-        return ElmParser.responseBytes(resp, 0x04) != null || resp.contains("44")
+        val resp = try { send("04", 6000) } catch (e: IOException) { if (e.message?.contains("disconnect", true) == true) onTransportLost(e); return false }
+        return runCatching { ElmParser.responseBytes(resp, 0x04) != null || resp.contains("44") }.getOrDefault(false)
+    }
+
+    /** Safe reconnect: full close, then the same init sequence as a fresh connect. */
+    suspend fun reconnect(): Boolean {
+        runCatching { transport.close() }
+        _stage.value = ConnectionStage.BT_DISCONNECTED
+        supportedPids = emptySet()
+        return runCatching { connectAndInit() }.getOrDefault(false)
     }
 
     suspend fun readVin(): String? {

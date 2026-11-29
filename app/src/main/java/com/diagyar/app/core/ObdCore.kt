@@ -126,3 +126,23 @@ object ElmParser {
         return if (num != null && names.containsKey(num)) num.toString() to names[num]!! else (num?.toString() ?: "?") to line
     }
 }
+
+/** Safety helpers: values crossing into Compose must always be finite and in range. */
+object ValueSafety {
+    fun isValid(v: Double?): Boolean = v != null && v.isFinite()
+    /** Progress fraction for gauges/indicators: always finite in [0,1], never NaN. */
+    fun fraction(value: Double, min: Double, max: Double): Float {
+        if (!value.isFinite() || !min.isFinite() || !max.isFinite()) return 0f
+        val range = max - min
+        if (range <= 0.0) return 0f
+        return ((value - min) / range).toFloat().coerceIn(0f, 1f)
+    }
+    /** Sanitize a sensor reading against its declared plausibility range. */
+    fun sanitize(value: Double?, def: PidDefinition): Double? {
+        if (!isValid(value)) return null
+        val v = value!!
+        // Allow 5% tolerance beyond the SAE range before rejecting as corrupt.
+        val tol = (def.max - def.min) * 0.05 + 1.0
+        return if (v < def.min - tol || v > def.max + tol) null else v
+    }
+}

@@ -26,9 +26,11 @@ class MainActivity : ComponentActivity() {
     ) { result -> permissionState?.value = result.values.all { it } }
 
     private fun neededPermissions(): Array<String> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,42 +46,34 @@ class MainActivity : ComponentActivity() {
             val dark by vm.settings.darkTheme.collectAsState(initial = true)
             DiagYarTheme(dark = dark) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    var screen by remember { mutableStateOf(Screen.HOME) }
+                    var currentTab by remember { mutableStateOf(Tab.HOME) }
+                    var morePage by remember { mutableStateOf(MorePage.MENU) }
                     Scaffold(
                         bottomBar = {
                             NavigationBar {
-                                listOf(Screen.HOME, Screen.VEHICLE, Screen.CONNECT, Screen.SCAN, Screen.LIVE).forEach { s ->
-                                    NavigationBarItem(selected = screen == s, onClick = { screen = s },
-                                        icon = { Icon(s.icon, contentDescription = s.titleFa) }, label = { Text(s.titleFa) })
+                                Tab.values().forEach { t ->
+                                    NavigationBarItem(
+                                        selected = currentTab == t,
+                                        onClick = { currentTab = t; if (t == Tab.MORE) morePage = MorePage.MENU },
+                                        icon = { Icon(t.icon, contentDescription = t.titleFa) },
+                                        label = { Text(t.titleFa) }
+                                    )
                                 }
                             }
-                        },
-                        topBar = {
-                            TopAppBar(title = { Text("DiagYar | دیاگ‌یار") }, actions = {
-                                IconButton(onClick = { screen = Screen.TEST }) { Icon(Screen.TEST.icon, "تست آداپتور") }
-                                IconButton(onClick = { screen = Screen.REPORT }) { Icon(Screen.REPORT.icon, "گزارش") }
-                                IconButton(onClick = { screen = Screen.ENHANCED }) { Icon(Screen.ENHANCED.icon, "پیشرفته") }
-                                IconButton(onClick = { screen = Screen.HISTORY }) { Icon(Screen.HISTORY.icon, "سوابق") }
-                                IconButton(onClick = { screen = Screen.SETTINGS }) { Icon(Screen.SETTINGS.icon, "تنظیمات") }
-                            })
                         }
                     ) { padding ->
                         Surface(Modifier.padding(padding)) {
-                            when (screen) {
-                                Screen.HOME -> HomeScreen(vm) { screen = it }
-                                Screen.VEHICLE -> VehicleScreen(vm)
-                                Screen.CONNECT -> ConnectScreen(vm, hasPermState.value) {
-                                    permissionLauncher.launch(neededPermissions())
-                                }
-                                Screen.TEST -> AdapterTestScreen(vm)
-                                Screen.SCAN -> ScanScreen(vm)
-                                Screen.LIVE -> LiveScreen(vm)
-                                Screen.ENHANCED -> EnhancedScreen(vm)
-                                Screen.REPORT -> ReportScreen(vm)
-                                Screen.HISTORY -> HistoryScreen(vm)
-                                Screen.SETTINGS -> SettingsScreen(vm, dark) { v ->
-                                    MainScope().launch { vm.settings.setDark(v) }
-                                }
+                            // Navigation never tears down the ViewModel/engine:
+                            // switching tabs cannot disconnect the ECU or spawn polling loops.
+                            when (currentTab) {
+                                Tab.HOME -> HomeScreen(vm, go = { currentTab = it }, goConnect = { morePage = MorePage.CONNECT; currentTab = Tab.MORE })
+                                Tab.SCAN -> ScanScreen(vm)
+                                Tab.LIVE -> LiveScreen(vm)
+                                Tab.VEHICLE -> VehicleScreen(vm)
+                                Tab.MORE -> MoreScreen(vm, hasPermState.value,
+                                    { permissionLauncher.launch(neededPermissions()) }, dark,
+                                    { v -> MainScope().launch { runCatching { vm.settings.setDark(v) } } },
+                                    morePage, { morePage = it })
                             }
                         }
                     }
