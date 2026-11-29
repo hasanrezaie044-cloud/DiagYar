@@ -22,6 +22,12 @@ jobs:
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log
+      - name: Build debug APK (comparison)
+        run: gradle :app:assembleDebug --stacktrace
       - name: Validate signing secrets (fail clearly, never fall back to debug signing)
         run: |
           missing=0
@@ -88,12 +94,6 @@ jobs:
             echo "::error::Fix the KEY_ALIAS secret to exactly match one alias, or re-create the keystore with that alias."
             exit 1
           fi
-      - name: Unit tests
-        run: |
-          set -o pipefail
-          gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log
-      - name: Build debug APK (comparison)
-        run: gradle :app:assembleDebug --stacktrace
       - name: Build SIGNED release APK
         run: |
           set -o pipefail
