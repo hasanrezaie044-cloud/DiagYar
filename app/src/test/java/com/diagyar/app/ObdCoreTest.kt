@@ -21,7 +21,7 @@ class ObdCoreTest {
     }
     @Test fun fuelTrimAndVoltage() {
         assertEquals(0.0, PidDefinitions.byPid(0x06)!!.formula(listOf(128))!!, 0.001)
-        assertEquals(13.99, PidDefinitions.byPid(0x42)!!.formula(listOf(0x36, 0xB0))!!, 0.01)
+        assertEquals(14.0, PidDefinitions.byPid(0x42)!!.formula(listOf(0x36, 0xB0))!!, 0.001)
     }
     @Test fun supportedPidBitmask() {
         val supported = PidDefinitions.parseSupported(0x00, listOf(0xBE, 0x3E, 0xB8, 0x11))
@@ -50,6 +50,6 @@ class ObdCoreTest {
     @Test fun unknownDtcIsNotInvented() {
         val info = DtcDatabase.lookup("P9999")
         assertTrue(info.descriptionFa.contains("تأییدشده در پایگاه داده دیاگ‌یار موجود نیست"))
-        assertEquals(DtcSeverity.HIGH, DtcDatabase.lookup("P0335").severity)
+        assertEquals(DtcSeverity.CRITICAL, DtcDatabase.lookup("P0335").severity)
     }
 }

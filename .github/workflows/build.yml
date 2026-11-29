@@ -40,14 +40,7 @@ jobs:
         run: |
           grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED|AssertionError|Execution failed|> Task" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
           awk '/What went wrong/{f=1} f&&c<25{print; c++}' /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::warning::CI-WHY: $l"; done
-          python3 - <<'PYEOF' 2>/dev/null | while IFS= read -r l; do echo "::error::TEST-FAIL: $l"; done
-          import glob, xml.etree.ElementTree as ET
-          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
-              r = ET.parse(f).getroot()
-              for tc in r.iter("testcase"):
-                  for fail in list(tc.iter("failure")) + list(tc.iter("error")):
-                      print(tc.get("classname"), tc.get("name"), "|", (fail.get("message") or "")[:300])
-          PYEOF
+          grep -a -h -B1 -A1 "<failure\|<error" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::TEST-FAIL: $l"; done
           grep -aE "Caused by:|Suppressed:" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 12 | while IFS= read -r l; do echo "::warning::CI-CAUSE: $l"; done
           { echo "Automated CI failure report for commit $GITHUB_SHA"; echo '```';
             tail -n 120 /tmp/test.log /tmp/debug.log 2>/dev/null; echo '```'; } > /tmp/report.md
