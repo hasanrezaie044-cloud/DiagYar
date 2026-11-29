@@ -60,13 +60,20 @@ jobs:
       - name: Verify key alias exists in keystore (diagnostic, no secrets printed)
         run: |
           LIST=""
-          for TYPE in PKCS12 JKS; do
-            if LIST=$(keytool -list -storetype "$TYPE" -keystore "$RUNNER_TEMP/diagyar-release.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1); then
-              echo "::notice::Keystore opened as $TYPE."
-              echo "STORETYPE=$TYPE" >> "$GITHUB_ENV"
-              break
-            fi
-            LIST=""
+          # Try the store password first, then the key password (users sometimes swap the two secrets).
+          for CAND in "$KEYSTORE_PASSWORD" "$KEY_PASSWORD"; do
+            for TYPE in PKCS12 JKS; do
+              if LIST=$(keytool -list -storetype "$TYPE" -keystore "$RUNNER_TEMP/diagyar-release.jks" -storepass "$CAND" 2>&1); then
+                echo "::notice::Keystore opened as $TYPE."
+                echo "STORETYPE=$TYPE" >> "$GITHUB_ENV"
+                if [ "$CAND" != "$KEYSTORE_PASSWORD" ]; then
+                  echo "::notice::KEY_PASSWORD opened the keystore; the two password secrets appear to be swapped. Using it as the store password for this build. Please fix the secrets after this run."
+                  echo "KEYSTORE_PASSWORD=$CAND" >> "$GITHUB_ENV"
+                fi
+                break 2
+              fi
+              LIST=""
+            done
           done
           if [ -z "$LIST" ]; then
             echo "::error::KEYSTORE_PASSWORD does not open the decoded keystore as PKCS12 or JKS."
