@@ -35,7 +35,14 @@ jobs:
           echo "All signing secrets present."
       - name: Decode keystore (temporary file, never committed, never printed)
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/diagyar-release.jks"
+          # Trim stray whitespace/newlines that are commonly pasted into secrets.
+          KP=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/[[:space:]]*$//')
+          KWP=$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n' | sed 's/[[:space:]]*$//')
+          KA=$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/[[:space:]]*$//')
+          echo "KEYSTORE_PASSWORD=$KP" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KWP" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KA" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n[:space:]' | base64 --decode > "$RUNNER_TEMP/diagyar-release.jks"
           test -s "$RUNNER_TEMP/diagyar-release.jks"
           echo "DIAGYAR_KEYSTORE_FILE=$RUNNER_TEMP/diagyar-release.jks" >> "$GITHUB_ENV"
       - name: Verify key alias exists in keystore (diagnostic, no secrets printed)
