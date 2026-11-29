@@ -472,7 +472,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         return BackupFile(
             formatVersion = BackupLogic.FORMAT_VERSION,
             dbSchemaVersion = BackupLogic.DB_SCHEMA_VERSION,
-            appVersion = "1.3.0",
+            appVersion = "1.3.1",
             createdAtMs = System.currentTimeMillis(),
             vehicles = dao.allVehiclesOnce().map { it.toBackup() },
             sessions = dao.allSessionsOnce().map { it.toBackup() },
