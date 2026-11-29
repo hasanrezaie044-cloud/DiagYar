@@ -174,15 +174,18 @@ fun StatCard(label: String, value: String, icon: ImageVector, modifier: Modifier
     diagnostic-pulse animation travelling across the grille. No video, no
     heavy graphics: a single infinite transition driving one Canvas dot. */
 @Composable
+// Per-family approved illustration: switching the vehicle changes the artwork
+fun familyHeroRes(modelFa: String?): Int = when {
+    modelFa?.contains("دنا") == true -> R.drawable.dena_hero
+    modelFa?.contains("پارس") == true -> R.drawable.pars_hero
+    modelFa?.contains("سورن") == true -> R.drawable.soren_hero
+    modelFa?.contains("سمند") == true -> R.drawable.samand_hero
+    else -> R.drawable.tara_hero
+}
+
+@Composable
 fun VehicleHeroImage(profile: VehicleProfile?, modifier: Modifier = Modifier) {
-    // Per-family approved illustration: switching the vehicle changes the artwork
-    val heroRes = when {
-        profile?.modelFa?.contains("دنا") == true -> R.drawable.dena_hero
-        profile?.modelFa?.contains("پارس") == true -> R.drawable.pars_hero
-        profile?.modelFa?.contains("سورن") == true -> R.drawable.soren_hero
-        profile?.modelFa?.contains("سمند") == true -> R.drawable.samand_hero
-        else -> R.drawable.tara_hero
-    }
+    val heroRes = familyHeroRes(profile?.modelFa)
     val pulse = rememberInfiniteTransition(label = "taraPulse")
     val phase by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "phase")
     val glow by pulse.animateFloat(10f, 18f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "glow")
@@ -370,7 +373,6 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
     val selected by vm.profile.collectAsState()
     val stage by vm.stage.collectAsState()
     var family by remember { mutableStateOf<String?>(null) }
-    var engine by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
     val p = selected
     BackHandler(enabled = showPicker) { showPicker = false }
@@ -389,27 +391,50 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                         p?.let { "تولید ${faNum(it.yearFrom)} به بعد" }
                     ).forEach { chip -> AssistChip(onClick = {}, label = { Text(chip, maxLines = 1) }, modifier = Modifier.padding(horizontal = 3.dp)) }
                 }
-                Button(onClick = { showPicker = !showPicker }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { if (!showPicker) family = selected?.modelFa; showPicker = !showPicker }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(14.dp)) {
                     Text(if (showPicker) "بستن فهرست خودروها" else "تغییر خودرو")
                 }
             }
         }
         if (showPicker) {
+            // ---- Step 1: choose the family — a 2-column grid of cards (replaces
+            // the old chip rows that overlapped and crushed text vertically) ----
             item {
-                SectionTitle("مدل")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    VehicleDatabase.families().forEach { f ->
-                        FilterChip(selected = family == f, onClick = { family = if (family == f) null else f; engine = null }, label = { Text(f) })
-                    }
-                }
-                SectionTitle("موتور")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    VehicleDatabase.PROFILES.filter { family == null || it.modelFa == family }.map { it.engineCode }.distinct().forEach { e ->
-                        FilterChip(selected = engine == e, onClick = { engine = if (engine == e) null else e }, label = { Text(e) })
+                SectionTitle("۱ - انتخاب خانواده")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VehicleDatabase.families().chunked(2).forEach { rowFamilies ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowFamilies.forEach { f ->
+                                val famSelected = family == f
+                                Card(shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.weight(1f).clickable { family = f },
+                                    colors = CardDefaults.cardColors(containerColor = if (famSelected) Color(0xFFDCEBFF) else MaterialTheme.colorScheme.surface),
+                                    border = androidx.compose.foundation.BorderStroke(if (famSelected) 2.dp else 1.dp, if (famSelected) ElectricBlue else MaterialTheme.colorScheme.outlineVariant)) {
+                                    Box {
+                                        Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Image(painterResource(familyHeroRes(f)), contentDescription = f,
+                                                modifier = Modifier.fillMaxWidth().height(76.dp),
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                            Text(f, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                                        }
+                                        if (famSelected) Icon(Icons.Filled.CheckCircle, null, tint = ElectricBlue, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp))
+                                    }
+                                }
+                            }
+                            if (rowFamilies.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-            items(VehicleDatabase.PROFILES.filter { (family == null || it.modelFa == family) && (engine == null || it.engineCode == engine) }) { prof ->
+            // ---- Step 2: only the variants of the chosen family ----
+            item { SectionTitle("۲ - انتخاب تیپ") }
+            if (family == null) {
+                item {
+                    Text("ابتدا خانواده خودرو را از بالا انتخاب کنید تا تیپ‌های آن نمایش داده شود.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            items(VehicleDatabase.PROFILES.filter { it.modelFa == family }) { prof ->
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { vm.selectProfile(prof); showPicker = false },
                     colors = CardDefaults.cardColors(containerColor = if (selected?.id == prof.id) Color(0xFFDCEBFF) else MaterialTheme.colorScheme.surface),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -1063,7 +1088,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.7 (10)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.8 (11)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1149,7 +1174,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۷ (۱۰)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۸ (۱۱)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1185,7 +1210,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۷", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۸", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

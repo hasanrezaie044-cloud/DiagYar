@@ -145,14 +145,14 @@ jobs:
           if [ "$PKG" != "com.diagyar.app" ]; then echo "::error::Unexpected package: $PKG"; exit 1; fi
           BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
           echo "$BADGE"
-          echo "$BADGE" | grep -q "versionCode='10'" || { echo "::error::versionCode is not 5"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.7'" || { echo "::error::versionName is not 1.2.2"; exit 1; }
-          echo "::notice::Release APK verified: com.diagyar.app, versionName 1.2.7, versionCode 10, signature OK (DiagYar keystore)."
+          echo "$BADGE" | grep -q "versionCode='11'" || { echo "::error::versionCode is not 5"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.8'" || { echo "::error::versionName is not 1.2.2"; exit 1; }
+          echo "::notice::Release APK verified: com.diagyar.app, versionName 1.2.8, versionCode 11, signature OK (DiagYar keystore)."
           mv "$APK" app/build/outputs/apk/release/DiagYar-release-signed.apk
       - name: Upload signed release APK
         if: steps.origsign.outcome == 'success'
         uses: actions/upload-artifact@v4
-        with: { name: DiagYar-1.2.7-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
+        with: { name: DiagYar-1.2.8-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/diagyar-release.jks"
