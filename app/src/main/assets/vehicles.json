@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "note": "Mirror of VehicleDatabase.PROFILES in code; confidence labels per docs/VEHICLE_COMPATIBILITY.md. UNKNOWN is never presented as supported.",
+  "profiles": [
+    {
+      "id": "tara-v1-mt",
+      "model": "تارا",
+      "trim": "V1 دنده‌ای",
+      "engine": "TU5P (EC5)",
+      "ecuManufacturer": "KESENS (سازه‌پویش)",
+      "ecuFamily": "KESENS TU5P",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "tara-v1plus-mt",
+      "model": "تارا",
+      "trim": "V1 پلاس دنده‌ای",
+      "engine": "TU5P (EC5)",
+      "ecuManufacturer": "KESENS (سازه‌پویش)",
+      "ecuFamily": "KESENS TU5P",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "tara-v2-at",
+      "model": "تارا",
+      "trim": "V2 اتوماتیک",
+      "engine": "TU5P (EC5)",
+      "ecuManufacturer": "KESENS (سازه‌پویش)",
+      "ecuFamily": "KESENS TU5P",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "tara-v4-at",
+      "model": "تارا",
+      "trim": "V4 اتوماتیک",
+      "engine": "TU5P (EC5)",
+      "ecuManufacturer": "KESENS (سازه‌پویش)",
+      "ecuFamily": "KESENS TU5P",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "dena-ef7",
+      "model": "دنا",
+      "trim": "معمولی EF7",
+      "engine": "EF7",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME17 / ME7.4.9",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "dena-plus-ef7",
+      "model": "دنا پلاس",
+      "trim": "EF7",
+      "engine": "EF7",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME17",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "dena-plus-turbo-mt",
+      "model": "دنا پلاس",
+      "trim": "توربو دنده‌ای",
+      "engine": "EF7-TC",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME17",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "dena-plus-turbo-at",
+      "model": "دنا پلاس",
+      "trim": "توربو اتوماتیک",
+      "engine": "EF7-TC",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME17",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "samand-lx-xu7",
+      "model": "سمند",
+      "trim": "LX با XU7",
+      "engine": "XU7JP/L3",
+      "ecuManufacturer": "SAGEM / Bosch / Siemens",
+      "ecuFamily": "S2000 / ME7.4.4 / Siemens",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "samand-ef7",
+      "model": "سمند",
+      "trim": "EF7",
+      "engine": "EF7",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME7.4.9 / ME17",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "samand-se-xu7",
+      "model": "سمند",
+      "trim": "SE با XU7",
+      "engine": "XU7JP",
+      "ecuManufacturer": "Siemens / Crouse",
+      "ecuFamily": "Siemens / EasyU",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "pars-xu7",
+      "model": "پارس",
+      "trim": "XU7",
+      "engine": "XU7JP/L3",
+      "ecuManufacturer": "SAGEM / Bosch / Siemens / Crouse",
+      "ecuFamily": "S2000 / ME7.4.4 / Siemens / EasyU2",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "pars-tu5",
+      "model": "پارس",
+      "trim": "TU5 (LX)",
+      "engine": "TU5JP4",
+      "ecuManufacturer": "Bosch / Siemens / AECS",
+      "ecuFamily": "ME7.4.4 / ME17 / AECS FC50",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "pars-elx",
+      "model": "پارس",
+      "trim": "ELX",
+      "engine": "XU7JP4 / XUM",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "MP7.3",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "pars-xu7p",
+      "model": "پارس",
+      "trim": "XU7P",
+      "engine": "XU7P",
+      "ecuManufacturer": "EZAM / AECS (unconfirmed)",
+      "ecuFamily": "SB16 / FC50 (unconfirmed)",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "soren-elx-ef7",
+      "model": "سورن",
+      "trim": "ELX EF7",
+      "engine": "EF7",
+      "ecuManufacturer": "Bosch / Siemens",
+      "ecuFamily": "ME7.4.9 / ME17 / Siemens",
+      "confidence": "DOCUMENTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "soren-plus-ef7",
+      "model": "سورن پلاس",
+      "trim": "EF7",
+      "engine": "EF7",
+      "ecuManufacturer": "Bosch",
+      "ecuFamily": "ME17",
+      "confidence": "REPORTED",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    },
+    {
+      "id": "soren-plus-xu7p",
+      "model": "سورن پلاس",
+      "trim": "XU7P",
+      "engine": "XU7P",
+      "ecuManufacturer": "UNKNOWN",
+      "ecuFamily": "UNKNOWN",
+      "confidence": "UNKNOWN",
+      "standardObd2": "engine ECU via ELM327 where vehicle supports OBD-II",
+      "enhancedModules": "not implemented (unverified for ELM327)"
+    }
+  ]
+}
