@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -85,16 +86,43 @@ fun CockpitGauge(
 @Composable
 fun TrendChart(values: List<Double>, color: Color, modifier: Modifier = Modifier) {
     val clean = values.filter { it.isFinite() }
+    // Pulsing glow for the live head dot (cheap, single infinite transition)
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "chartPulse")
+    val glow by pulse.animateFloat(7f, 13f,
+        androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(900),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "glow")
     Canvas(modifier) {
         if (clean.size < 2) return@Canvas
         val min = clean.min(); val max = clean.max(); val range = (max - min).takeIf { it > 0 } ?: 1.0
-        var prev: Offset? = null
-        clean.forEachIndexed { i, v ->
-            val x = size.width * i / (clean.size - 1)
-            val y = size.height - ((v - min) / range).toFloat() * (size.height - 6f) - 3f
-            val p = Offset(x, y)
-            prev?.let { drawLine(color, it, p, strokeWidth = 2.5f, cap = StrokeCap.Round) }
-            prev = p
+        val pad = 10f
+        val w = size.width - pad * 2; val h = size.height - pad * 2
+        // Faint horizontal grid (approved dynamic chart)
+        for (i in 1..3) {
+            val y = pad + h * i / 4f
+            drawLine(Navy.copy(alpha = 0.07f), Offset(pad, y), Offset(pad + w, y), strokeWidth = 1.5f)
         }
+        fun point(i: Int, v: Double) = Offset(pad + w * i / (clean.size - 1), pad + h * (1 - (v - min) / range).toFloat())
+        // Smooth path through midpoints (quadratic smoothing, no pencil look)
+        val line = androidx.compose.ui.graphics.Path()
+        line.moveTo(point(0, clean[0]).x, point(0, clean[0]).y)
+        for (i in 1 until clean.size) {
+            val prev = point(i - 1, clean[i - 1]); val cur = point(i, clean[i])
+            val mid = Offset((prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+            line.quadraticBezierTo(prev.x, prev.y, mid.x, mid.y)
+        }
+        val last = point(clean.lastIndex, clean.last())
+        line.lineTo(last.x, last.y)
+        // Gradient area fill under the wave
+        val fill = androidx.compose.ui.graphics.Path()
+        fill.addPath(line)
+        fill.lineTo(last.x, size.height - pad); fill.lineTo(pad, size.height - pad); fill.close()
+        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.32f), color.copy(alpha = 0.02f))))
+        // Wave stroke
+        drawPath(line, color, style = Stroke(3.2f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        // Glowing live head
+        drawCircle(color.copy(alpha = 0.20f), glow, last)
+        drawCircle(Color.White, 6.5f, last)
+        drawCircle(color, 4.5f, last)
     }
 }

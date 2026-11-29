@@ -128,23 +128,21 @@ fun GlassBottomNavigation(current: Tab, onSelect: (Tab) -> Unit) {
             order.forEach { t ->
                 val selected = current == t
                 if (selected) {
-                    Row(
+                    // Icon-only destinations (approved): labels live in contentDescription for accessibility
+                    Box(
                         Modifier.clip(RoundedCornerShape(50)).background(ElectricBlue)
-                            .clickable { onSelect(t) }.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { onSelect(t) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(t.icon, contentDescription = labels[t], tint = Color.White, modifier = Modifier.size(21.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(labels[t] ?: t.titleFa, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Icon(t.icon, contentDescription = labels[t], tint = Color.White, modifier = Modifier.size(23.dp))
                     }
                 } else {
-                    Column(
+                    Box(
                         Modifier.clip(RoundedCornerShape(50)).clickable { onSelect(t) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(t.icon, contentDescription = labels[t], tint = Navy.copy(alpha = 0.75f), modifier = Modifier.size(21.dp))
-                        Text(labels[t] ?: t.titleFa, color = Navy.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+                        Icon(t.icon, contentDescription = labels[t], tint = Navy.copy(alpha = 0.75f), modifier = Modifier.size(23.dp))
                     }
                 }
             }
@@ -911,7 +909,16 @@ fun LiveScreen(vm: DiagViewModel) {
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("نمودار زنده", fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("نمودار زنده", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (isLive) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(StatusBad))
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFDFF5E9)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                Text("زنده", color = Color(0xFF0B7A55), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                     TrendChart(history[rpmDef.pid] ?: emptyList(), ElectricBlue, Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp))
                 }
             }
@@ -966,8 +973,11 @@ private fun gridSection(
 }
 @Composable
 fun SensorCard(def: PidDefinition, value: Double?, hist: List<Double>?, chartMode: Boolean, unavailable: Boolean, modifier: Modifier = Modifier) {
+    // Approved paper-sheet framing: visible border + soft shadow on white
     Card(shape = RoundedCornerShape(20.dp), modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(def.nameFa, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -1004,7 +1014,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.4 (7)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.5 (8)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1090,7 +1100,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۴ (۷)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۲٫۵ (۸)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1126,7 +1136,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۴", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۲٫۵", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
