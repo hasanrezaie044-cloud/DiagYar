@@ -1,6 +1,8 @@
 package com.diagyar.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -36,10 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diagyar.app.core.*
+import com.diagyar.app.data.*
 import com.diagyar.app.elm.ConnectionStage
 import com.diagyar.app.report.PdfExporter
 import com.diagyar.app.vehicle.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Delegates to the crash-proof core formatter (see PersianNumbers for the v1.2.0 root cause).
 fun faNum(v: Double, decimals: Int = 0): String = PersianNumbers.format(v, decimals)
@@ -53,7 +58,8 @@ enum class Tab(val titleFa: String, val icon: ImageVector) {
 }
 enum class MorePage(val titleFa: String) {
     MENU("بیشتر"), CONNECT("اتصال آداپتور"), TEST("تست آداپتور"), HISTORY("سوابق"),
-    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), DIAGNOSTICS("گزارش خطا و عیب‌یابی"), HELP("راهنما و آموزش"), ABOUT("درباره دیاگ‌یار"), SETTINGS("تنظیمات")
+    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), DIAGNOSTICS("گزارش خطا و عیب‌یابی"), HELP("راهنما و آموزش"), ABOUT("درباره دیاگ‌یار"), SETTINGS("تنظیمات"),
+    GARAGE("خودروهای من"), BACKUP("پشتیبان‌گیری و بازیابی اطلاعات")
 }
 
 @Composable
@@ -396,6 +402,9 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                 }
                 Button(onClick = { if (!showPicker) family = selected?.modelFa; showPicker = !showPicker }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(14.dp)) {
                     Text(if (showPicker) "بستن فهرست خودروها" else "تغییر خودرو")
+                }
+                OutlinedButton(onClick = { goMore(MorePage.GARAGE) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(14.dp)) {
+                    Text("پرونده خودرو (سوابق عیب‌یابی)")
                 }
             }
         }
@@ -860,7 +869,7 @@ fun ScanScreen(vm: DiagViewModel) {
                 item {
                     DyCard {
                         Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text("ECU ارائه نکرد") }
-                        Text("زمان اسکن: ${java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(r.atMs))}", style = MaterialTheme.typography.bodySmall)
+                        Text("زمان اسکن: ${JalaliDate.formatDateTime(r.atMs)}", style = MaterialTheme.typography.bodySmall)
                         if (r.freezeFrame.isNotEmpty()) {
                             Text("Freeze Frame (لحظه ثبت خطا):", fontWeight = FontWeight.Bold)
                             r.freezeFrame.forEach { (k, v) -> Text("$k: ${faNum(v, 1)}") }
@@ -927,6 +936,7 @@ fun DtcCard(code: String, info: DtcInfo, status: DtcStatus, onClick: () -> Unit)
 @Composable
 fun DtcDetailScreen(code: String, status: DtcStatus, onBack: () -> Unit) {
     val info = remember(code) { DtcDatabase.lookup(code) }
+    val refTitle = remember(code) { if (DtcDatabase.hasPersian(code)) null else DtcReference.titleFor(code) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             OutlinedButton(onClick = onBack) { Text("بازگشت به فهرست") }
@@ -935,6 +945,15 @@ fun DtcDetailScreen(code: String, status: DtcStatus, onBack: () -> Unit) {
             Text(info.titleFa, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         item { DyCard { Text("معنی کد", fontWeight = FontWeight.Bold); Text(info.descriptionFa) } }
+        if (refTitle != null) {
+            item {
+                DyCard {
+                    Text("عنوان مرجع انگلیسی (OBDex)", fontWeight = FontWeight.Bold)
+                    LtrText(refTitle)
+                    Text("برای این کد ترجمه فارسی تأییدشده موجود نیست؛ عنوان بالا فقط عنوان مرجع انگلیسی (OBDex، CC0) است و جایگزین توضیح تأییدشده نیست.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         if (!DtcDatabase.isWellFormed(code)) {
             item { DyCard { Text("این کد با قالب استاندارد کد خطا مطابقت ندارد؛ لطفاً کد نمایش‌داده‌شده را بررسی کنید.", color = StatusWarn, style = MaterialTheme.typography.bodySmall) } }
         }
@@ -1147,7 +1166,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.9 (12)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.3.0 (13)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1233,7 +1252,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۲٫۹ (۱۲)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۳٫۰ (۱۳)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1269,7 +1288,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۲٫۹", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۳٫۰", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1280,6 +1299,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                     Triple("تست آداپتور", "سازگاری ELM327 و هشدار کلون", MorePage.TEST)
                 ),
                 "تشخیص و گزارش" to listOf(
+                    Triple("خودروهای من", "پرونده و سوابق عیب‌یابی هر خودرو", MorePage.GARAGE),
+                    Triple("پشتیبان‌گیری و بازیابی اطلاعات", "پشتیبان JSON، بازیابی و گزارش PDF", MorePage.BACKUP),
                     Triple("تاریخچه عیب‌یابی", "جلسه‌ها و ضبط‌های قبلی", MorePage.HISTORY),
                     Triple("گزارش‌های PDF", "خلاصه آخرین اسکن و خروجی PDF", MorePage.REPORT),
                     Triple("گزارش خطا و عیب‌یابی", "کرش‌ها و لاگ عملیات", MorePage.DIAGNOSTICS),
@@ -1297,7 +1318,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                 MorePage.HISTORY to Icons.Filled.History, MorePage.REPORT to Icons.Filled.Assessment,
                 MorePage.DIAGNOSTICS to Icons.Filled.BugReport, MorePage.ENHANCED to Icons.Filled.Build,
                 MorePage.SETTINGS to Icons.Filled.Settings, MorePage.HELP to Icons.Filled.MenuBook,
-                MorePage.ABOUT to Icons.Filled.Info, MorePage.DEBUG to Icons.Filled.Terminal
+                MorePage.ABOUT to Icons.Filled.Info, MorePage.DEBUG to Icons.Filled.Terminal,
+                MorePage.GARAGE to Icons.Filled.DirectionsCar, MorePage.BACKUP to Icons.Filled.Backup
             )
             groups.forEach { (groupTitle, rows) ->
                 item { SectionTitle(groupTitle) }
@@ -1328,6 +1350,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
         MorePage.CONNECT -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.CONNECT.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { ConnectScreen(vm, hasPermission, requestPermission) } }
         MorePage.TEST -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.TEST.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { AdapterTestScreen(vm) } }
         MorePage.HISTORY -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.HISTORY.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { HistoryScreen(vm) } }
+        MorePage.GARAGE -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.GARAGE.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { GarageScreen(vm) } }
+        MorePage.BACKUP -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.BACKUP.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { BackupScreen(vm) } }
         MorePage.REPORT -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.REPORT.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { ReportScreen(vm) } }
         MorePage.ENHANCED -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.ENHANCED.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { EnhancedScreen(vm) } }
         MorePage.DEBUG -> Column(Modifier.fillMaxSize()) { BackBar(MorePage.DEBUG.titleFa) { setPage(MorePage.MENU) }; Box(Modifier.weight(1f)) { DebugLogScreen(vm) } }
@@ -1410,6 +1434,7 @@ fun HistoryScreen(vm: DiagViewModel) {
         items(sessions) { s ->
             DyCard {
                 Text(s.vehicleLabel, fontWeight = FontWeight.Bold)
+                Text(JalaliDate.formatDateTime(s.startedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("خطاها: ${s.storedDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
                 Text(if (s.isDemo) "جلسه دمو" else "جلسه واقعی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1458,5 +1483,500 @@ fun SettingsScreen(vm: DiagViewModel, dark: Boolean, setDark: (Boolean) -> Unit,
             DyCard { Text("DiagYar — OBD-II استاندارد واقعی + پایگاه پژوهشی ECU خودروهای داخلی. قابلیت اختصاصی فقط پس از تأیید مستند و تست سخت‌افزاری فعال می‌شود.") }
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+/* ---------------- GARAGE & VEHICLE WORKBOOK ---------------- */
+
+private fun faultStatusColor(st: FaultStatus): Color = when (st) {
+    FaultStatus.ACTIVE -> StatusBad
+    FaultStatus.REAPPEARED -> StatusBad
+    FaultStatus.PERMANENT -> StatusWarn
+    FaultStatus.REPAIR_REPORTED -> StatusWarn
+    FaultStatus.PENDING -> StatusInfo
+    FaultStatus.CLEARED -> StatusInfo
+    FaultStatus.REPAIR_VERIFIED -> StatusGood
+}
+
+private fun vinSourceFa(source: String): String = when (source) {
+    "ECU" -> "VIN خوانده‌شده از ECU"
+    "MANUAL" -> "VIN واردشده دستی"
+    else -> "بدون VIN"
+}
+
+private fun workbookPdfLines(
+    v: GarageVehicleEntity, sessions: List<SessionEntity>,
+    faults: List<FaultEntity>, notes: List<WorkbookNoteEntity>
+): List<String> {
+    val out = mutableListOf<String>()
+    out.add("# ${v.displayName}")
+    out.add("VIN: ${v.vin ?: "نامشخص"} (${vinSourceFa(v.vinSource)})")
+    listOfNotNull(v.manufacturerFa, v.modelFa, v.trimFa).joinToString(" ").takeIf { it.isNotBlank() }?.let { out.add("مدل: $it") }
+    v.engineText?.let { out.add("موتور: $it") }
+    v.transmissionText?.let { out.add("گیربکس: $it") }
+    out.add("اولین اتصال: ${JalaliDate.formatDateTime(v.firstSeenAt)}")
+    out.add("آخرین اتصال: ${JalaliDate.formatDateTime(v.lastSeenAt)}")
+    v.notes?.takeIf { it.isNotBlank() }?.let { out.add("یادداشت مالک: $it") }
+    out.add("# سوابق خطا")
+    if (faults.isEmpty()) out.add("خطایی ثبت نشده است")
+    faults.sortedBy { it.firstSeenAt }.forEach { f ->
+        val st = runCatching { FaultStatus.valueOf(f.status) }.getOrDefault(FaultStatus.ACTIVE)
+        val title = if (DtcDatabase.hasPersian(f.code)) DtcDatabase.lookup(f.code).titleFa else "بدون توضیح تأییدشده"
+        out.add("${f.code} — $title")
+        out.add("وضعیت: ${st.fa} • اولین مشاهده: ${JalaliDate.formatDateTime(f.firstSeenAt)} • آخرین مشاهده: ${JalaliDate.formatDateTime(f.lastSeenAt)}")
+        f.clearedAt?.let { out.add("پاک‌شده از ECU در: ${JalaliDate.formatDateTime(it)} (پاک‌شدن به‌معنی تعمیر نیست)") }
+        f.repairAt?.let { out.add("تعمیر اعلام‌شده در: ${JalaliDate.formatDateTime(it)} — ${f.repairDesc ?: ""}") }
+        f.parts?.takeIf { it.isNotBlank() }?.let { out.add("قطعات تعویضی: $it") }
+    }
+    out.add("# جلسه‌های اسکن")
+    if (sessions.isEmpty()) out.add("اسکنی ثبت نشده است")
+    sessions.sortedBy { it.startedAt }.forEach { s ->
+        out.add("${JalaliDate.formatDateTime(s.startedAt)} — ذخیره‌شده: ${s.storedDtcs.ifBlank { "ندارد" }} • در انتظار: ${s.pendingDtcs.ifBlank { "ندارد" }} • دائمی: ${s.permanentDtcs.ifBlank { "ندارد" }}")
+    }
+    out.add("# یادداشت‌ها و تعمیرها")
+    if (notes.isEmpty()) out.add("یادداشتی ثبت نشده است")
+    notes.sortedBy { it.atMs }.forEach { n -> out.add("${JalaliDate.formatDateTime(n.atMs)} — ${n.text}") }
+    out.add("گزارش ساخته‌شده در: ${JalaliDate.formatDateTime(System.currentTimeMillis())}")
+    return out
+}
+
+@Composable
+fun GarageScreen(vm: DiagViewModel) {
+    val vehicles by vm.garageVehicles.collectAsState()
+    var openId by remember { mutableStateOf<String?>(null) }
+    var showAdd by remember { mutableStateOf(false) }
+
+    if (openId != null) {
+        BackHandler { openId = null }
+        WorkbookScreen(vm, openId!!) { openId = null }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Spacer(Modifier.height(10.dp))
+            Text("هر خودرو پرونده جدا و دائمی دارد؛ سوابق خطا هرگز حذف نمی‌شوند و هر خودرو با VIN یکتا شناخته می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
+                Text("افزودن خودرو")
+            }
+        }
+        if (vehicles.isEmpty()) item { DyCard { Text("هنوز خودرویی ثبت نشده است. پس از اولین اسکن موفق، خودرو به‌صورت خودکار ساخته می‌شود؛ یا همین‌جا دستی اضافه کنید.") } }
+        items(vehicles) { v ->
+            val faults by vm.vehicleFaults(v.id).collectAsState(initial = emptyList())
+            val sessions by vm.vehicleSessions(v.id).collectAsState(initial = emptyList())
+            DyCard(Modifier.clickable { openId = v.id }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(familyHeroRes(v.modelFa)), contentDescription = null, modifier = Modifier.width(86.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(v.displayName, fontWeight = FontWeight.Bold)
+                        if (v.vin != null) LtrText(v.vin) else Text("VIN نامشخص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(vinSourceFa(v.vinSource), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("آخرین اتصال: ${JalaliDate.formatDateTime(v.lastSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("اسکن‌ها: ${faNum(sessions.size)} • رویدادهای خطا: ${faNum(faults.size)}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+    if (showAdd) {
+        var nickname by remember { mutableStateOf("") }
+        var vinText by remember { mutableStateOf("") }
+        var vinErr by remember { mutableStateOf<String?>(null) }
+        var picked by remember { mutableStateOf<VehicleProfile?>(null) }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("افزودن خودرو") },
+            text = {
+                Column {
+                    OutlinedTextField(value = nickname, onValueChange = { nickname = it }, label = { Text("نام دلخواه (مثلاً: تارای من)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = vinText, onValueChange = { vinText = it.uppercase().take(17); vinErr = null },
+                        label = { Text("VIN (اختیاری، ۱۷ نویسه)") }, singleLine = true, isError = vinErr != null,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    vinErr?.let { Text(it, color = StatusBad, style = MaterialTheme.typography.labelSmall) }
+                    Text("مدل خودرو (اختیاری):", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    LazyColumn(Modifier.height(170.dp)) {
+                        items(VehicleDatabase.PROFILES) { prof ->
+                            Row(Modifier.fillMaxWidth().clickable { picked = prof }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = picked?.id == prof.id, onClick = { picked = prof })
+                                Text("${prof.manufacturerFa} ${prof.modelFa} — ${prof.trimFa}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Text("اگر VIN وارد شود، منبع آن «ورود دستی» ثبت می‌شود، نه خوانده‌شده از ECU.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val vv = vinText.trim().uppercase()
+                    if (vv.isNotEmpty() && !ElmParser.isValidVin(vv)) {
+                        vinErr = "VIN باید دقیقاً ۱۷ نویسه معتبر باشد (بدون I، O و Q)"
+                    } else {
+                        vm.createVehicle(nickname, vv.ifEmpty { null }, picked)
+                        showAdd = false
+                    }
+                }) { Text("افزودن") }
+            },
+            dismissButton = { OutlinedButton(onClick = { showAdd = false }) { Text("انصراف") } }
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun WorkbookScreen(vm: DiagViewModel, vehicleId: String, onBack: () -> Unit) {
+    val vehicles by vm.garageVehicles.collectAsState()
+    val v = vehicles.firstOrNull { it.id == vehicleId }
+    val faults by vm.vehicleFaults(vehicleId).collectAsState(initial = emptyList())
+    val notes by vm.vehicleNotes(vehicleId).collectAsState(initial = emptyList())
+    val sessions by vm.vehicleSessions(vehicleId).collectAsState(initial = emptyList())
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(0) }
+    var repairFor by remember { mutableStateOf<FaultEntity?>(null) }
+    var noteFault by remember { mutableStateOf<FaultEntity?>(null) }
+    var showVehicleNote by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+
+    if (v == null) {
+        LazyColumn(Modifier.fillMaxSize().padding(16.dp)) { item { DyCard { Text("این خودرو یافت نشد.") } } }
+        return
+    }
+    val q = query.trim().uppercase()
+    val shownFaults = faults.filter { f ->
+        (q.isEmpty() || f.code.contains(q)) && when (filter) {
+            1 -> f.toRecord().isOpen
+            2 -> f.status == FaultStatus.CLEARED.name
+            3 -> f.status == FaultStatus.REPAIR_REPORTED.name || f.status == FaultStatus.REPAIR_VERIFIED.name
+            4, 5 -> false
+            else -> true
+        }
+    }
+    val shownNotes = notes.filter { n -> (filter == 0 || filter == 4) && (q.isEmpty() || n.text.contains(query.trim())) }
+    val shownSessions = sessions.filter { s ->
+        (filter == 0 || filter == 5) && (q.isEmpty() ||
+            s.storedDtcs.uppercase().contains(q) || s.pendingDtcs.uppercase().contains(q) || s.permanentDtcs.uppercase().contains(q))
+    }
+    // One chronological timeline across faults, notes and scans (epoch order).
+    val timeline = (
+        shownFaults.map { Triple(it.firstSeenAt, 0, it as Any) } +
+            shownNotes.map { Triple(it.atMs, 1, it as Any) } +
+            shownSessions.map { Triple(it.startedAt, 2, it as Any) }
+        ).sortedByDescending { it.first }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Spacer(Modifier.height(10.dp))
+            DyCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(familyHeroRes(v.modelFa)), contentDescription = null, modifier = Modifier.width(96.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(v.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        listOfNotNull(v.manufacturerFa, v.modelFa, v.trimFa).joinToString(" ").takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (v.vin != null) LtrText(v.vin) else Text("VIN نامشخص", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(vinSourceFa(v.vinSource), style = MaterialTheme.typography.labelSmall, color = StatusInfo)
+                    }
+                }
+                Text("اولین اتصال: ${JalaliDate.formatDateTime(v.firstSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                Text("آخرین اتصال: ${JalaliDate.formatDateTime(v.lastSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                v.notes?.takeIf { it.isNotBlank() }?.let { Text("یادداشت: $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showEdit = true }) { Text("ویرایش نام و یادداشت") }
+                    OutlinedButton(onClick = { showVehicleNote = true }) { Text("افزودن یادداشت") }
+                }
+            }
+        }
+        item {
+            val open = faults.count { it.toRecord().isOpen }
+            val cleared = faults.count { it.status == FaultStatus.CLEARED.name }
+            val verified = faults.count { it.status == FaultStatus.REPAIR_VERIFIED.name }
+            DyCard {
+                Text("خلاصه پرونده", fontWeight = FontWeight.Bold)
+                Text("خطاهای فعال: ${faNum(open)} • پاک‌شده از ECU: ${faNum(cleared)} • تعمیر تأییدشده: ${faNum(verified)} • کل اسکن‌ها: ${faNum(sessions.size)}",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                Text("پاک‌شدن کد از ECU به‌تنهایی به‌معنی تعمیر نیست؛ تعمیر فقط با اعلام شما ثبت و با اسکن بعدیِ بدون آن کد تأیید می‌شود.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        item {
+            OutlinedTextField(value = query, onValueChange = { query = it },
+                label = { Text("جستجو: کد خطا یا متن یادداشت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("همه", "فعال", "پاک‌شده", "تعمیرها", "یادداشت‌ها", "اسکن‌ها").forEachIndexed { i, label ->
+                    FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(label) })
+                }
+            }
+        }
+        if (timeline.isEmpty()) item { DyCard { Text("موردی برای نمایش نیست.") } }
+        items(timeline) { (_, kind, obj) ->
+            when (kind) {
+                0 -> {
+                    val f = obj as FaultEntity
+                    val st = runCatching { FaultStatus.valueOf(f.status) }.getOrDefault(FaultStatus.ACTIVE)
+                    val info = DtcDatabase.lookup(f.code)
+                    DyCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LtrText(f.code, bold = true, color = Navy)
+                            Spacer(Modifier.width(10.dp))
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(faultStatusColor(st).copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                Text(st.fa, color = faultStatusColor(st), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(info.titleFa, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                        Text("اولین مشاهده: ${JalaliDate.formatDateTime(f.firstSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("آخرین مشاهده: ${JalaliDate.formatDateTime(f.lastSeenAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        f.clearedAt?.let { Text("پاک‌شده از ECU: ${JalaliDate.formatDateTime(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        f.repairAt?.let { Text("تعمیر اعلام‌شده: ${JalaliDate.formatDateTime(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        f.repairDesc?.takeIf { it.isNotBlank() }?.let { Text("شرح تعمیر: $it", style = MaterialTheme.typography.bodySmall) }
+                        f.parts?.takeIf { it.isNotBlank() }?.let { Text("قطعات تعویضی: $it", style = MaterialTheme.typography.bodySmall) }
+                        if (f.prevFaultId != null) Text("این خطا قبلاً هم رخ داده بود (سابقه مرتبط دارد)", style = MaterialTheme.typography.labelSmall, color = StatusWarn)
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (st != FaultStatus.REPAIR_VERIFIED && st != FaultStatus.REPAIR_REPORTED)
+                                OutlinedButton(onClick = { repairFor = f }) { Text("ثبت تعمیر") }
+                            OutlinedButton(onClick = { noteFault = f }) { Text("یادداشت") }
+                        }
+                    }
+                }
+                1 -> {
+                    val n = obj as WorkbookNoteEntity
+                    DyCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (n.kind == "REPAIR") Icons.Filled.Build else Icons.Filled.StickyNote2, null, tint = ElectricBlue, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (n.kind == "REPAIR") "گزارش تعمیر" else "یادداشت", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(n.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                        Text(JalaliDate.formatDateTime(n.atMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                else -> {
+                    val s = obj as SessionEntity
+                    DyCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.MedicalServices, null, tint = ElectricBlue, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("اسکن عیب‌یابی", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            if (s.isDemo) Text(" (دمو)", color = StatusBad, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(JalaliDate.formatDateTime(s.startedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("ذخیره‌شده: ${s.storedDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
+                        Text("در انتظار: ${s.pendingDtcs.ifBlank { "ندارد" }} • دائمی: ${s.permanentDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    repairFor?.let { f ->
+        var desc by remember { mutableStateOf("") }
+        var parts by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { repairFor = null },
+            title = { Text("ثبت تعمیر برای ${f.code}") },
+            text = {
+                Column {
+                    Text("تعمیر فقط با اعلام شما ثبت می‌شود. اگر این کد در اسکن بعدی دیده نشود، وضعیت به «تعمیر تأییدشده» می‌رسد.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("شرح تعمیر") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    OutlinedTextField(value = parts, onValueChange = { parts = it }, label = { Text("قطعات تعویضی (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                Button(enabled = desc.isNotBlank(), onClick = { vm.markRepair(f.id, desc, parts); repairFor = null }) { Text("ثبت تعمیر") }
+            },
+            dismissButton = { OutlinedButton(onClick = { repairFor = null }) { Text("انصراف") } }
+        )
+    }
+    if (noteFault != null || showVehicleNote) {
+        var text by remember { mutableStateOf("") }
+        val targetFault = noteFault
+        AlertDialog(
+            onDismissRequest = { noteFault = null; showVehicleNote = false },
+            title = { Text(if (targetFault != null) "یادداشت برای ${targetFault.code}" else "یادداشت خودرو") },
+            text = {
+                OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("متن یادداشت") }, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                Button(enabled = text.isNotBlank(), onClick = {
+                    vm.addNote(vehicleId, targetFault?.id, text)
+                    noteFault = null; showVehicleNote = false
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { OutlinedButton(onClick = { noteFault = null; showVehicleNote = false }) { Text("انصراف") } }
+        )
+    }
+    if (showEdit) {
+        var nick by remember { mutableStateOf(v.nickname ?: "") }
+        var nts by remember { mutableStateOf(v.notes ?: "") }
+        AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("ویرایش اطلاعات خودرو") },
+            text = {
+                Column {
+                    OutlinedTextField(value = nick, onValueChange = { nick = it }, label = { Text("نام دلخواه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = nts, onValueChange = { nts = it }, label = { Text("یادداشت مالک") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                Button(onClick = { vm.updateVehicleInfo(vehicleId, nick, nts); showEdit = false }) { Text("ذخیره") }
+            },
+            dismissButton = { OutlinedButton(onClick = { showEdit = false }) { Text("انصراف") } }
+        )
+    }
+}
+
+/* ---------------- BACKUP & RESTORE ---------------- */
+
+@Composable
+fun BackupScreen(vm: DiagViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val vehicles by vm.garageVehicles.collectAsState()
+    val lastBackup by vm.settings.lastBackupAt.collectAsState(initial = null)
+    var msg by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<DiagViewModel.BackupPreview?>(null) }
+    var confirmReplace by remember { mutableStateOf(false) }
+    var pendingPdf by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            msg = try {
+                val json = vm.buildBackupJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: throw IllegalStateException("باز کردن فایل مقصد ممکن نشد")
+                }
+                vm.markBackupExported()
+                "پشتیبان JSON ذخیره شد"
+            } catch (e: Exception) { "خطا در ذخیره پشتیبان: ${e.message ?: "نامشخص"}" }
+        }
+    }
+    val importJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            preview = try {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
+                } ?: throw IllegalStateException("خواندن فایل ممکن نشد")
+                vm.parseBackup(text)
+            } catch (e: Exception) {
+                DiagViewModel.BackupPreview(null, listOf("خواندن فایل ناموفق بود: ${e.message ?: "نامشخص"}"))
+            }
+        }
+    }
+    val exportPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val pending = pendingPdf
+        if (uri != null && pending != null) scope.launch {
+            msg = try {
+                withContext(Dispatchers.IO) {
+                    val file = PdfExporter.exportWorkbook(context, pending.first, "گزارش پرونده خودرو — DiagYar", pending.second)
+                    context.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                        ?: throw IllegalStateException("باز کردن فایل مقصد ممکن نشد")
+                }
+                "گزارش PDF ذخیره شد"
+            } catch (e: Exception) { "خطا در ساخت PDF: ${e.message ?: "نامشخص"}" }
+        }
+        pendingPdf = null
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Spacer(Modifier.height(10.dp))
+            DyCard {
+                Text("پشتیبان‌گیری JSON", fontWeight = FontWeight.Bold)
+                Text("شامل همه خودروها، پرونده‌های خطا، جلسه‌های اسکن، یادداشت‌ها و تنظیمات. کاملاً آفلاین و تنها قالب قابل‌بازیابی.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    if (lastBackup != null) "آخرین پشتیبان: ${JalaliDate.formatDateTime(lastBackup!!)}" else "هنوز پشتیبانی گرفته نشده است",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Button(onClick = { exportJson.launch("DiagYar-backup.json") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
+                    Text("ذخیره پشتیبان JSON")
+                }
+            }
+        }
+        item {
+            DyCard {
+                Text("بازیابی از فایل", fontWeight = FontWeight.Bold)
+                Text("فایل ابتدا بررسی و پیش‌نمایش داده می‌شود؛ بدون تأیید شما هیچ داده‌ای تغییر نمی‌کند و در صورت خطا، بازیابی کامل برگردانده می‌شود.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                OutlinedButton(onClick = { importJson.launch(arrayOf("application/json")) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
+                    Text("انتخاب فایل پشتیبان")
+                }
+                preview?.let { pv ->
+                    Spacer(Modifier.height(10.dp))
+                    if (pv.backup != null && pv.errors.isEmpty()) {
+                        val b = pv.backup
+                        Text("پیش‌نمایش پشتیبان", fontWeight = FontWeight.Bold)
+                        Text("تاریخ ساخت: ${JalaliDate.formatDateTime(b.createdAtMs)}", style = MaterialTheme.typography.bodySmall)
+                        Text("نسخه برنامه هنگام ساخت: ${b.appVersion}", style = MaterialTheme.typography.bodySmall)
+                        Text("خودروها: ${faNum(b.vehicles.size)} • جلسه‌ها: ${faNum(b.sessions.size)} • خطاها: ${faNum(b.faults.size)} • یادداشت‌ها: ${faNum(b.notes.size)}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                vm.applyBackup(b, RestoreMode.MERGE) { ok, m -> msg = m; if (ok) preview = null }
+                            }) { Text("ادغام با داده فعلی") }
+                            OutlinedButton(onClick = { confirmReplace = true }) { Text("جایگزینی کامل") }
+                        }
+                        Text("ادغام: داده فعلی حفظ و موارد تکراری رد می‌شوند. جایگزینی: همه داده فعلی با پشتیبان عوض می‌شود.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    } else {
+                        Text("این فایل قابل بازیابی نیست:", fontWeight = FontWeight.Bold, color = StatusBad)
+                        pv.errors.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = StatusBad) }
+                    }
+                }
+            }
+        }
+        item {
+            DyCard {
+                Text("گزارش PDF پرونده", fontWeight = FontWeight.Bold)
+                Text("PDF گزارش خواندنی (تاریخچه، خطاها، وضعیت تعمیر و یادداشت‌ها) است و پشتیبان قابل‌بازیابی محسوب نمی‌شود.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                if (vehicles.isEmpty()) Text("هنوز خودرویی ثبت نشده است.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                vehicles.forEach { v ->
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            pendingPdf = "DiagYar_workbook_${v.id.take(8)}.pdf" to workbookPdfLines(
+                                v, vm.vehicleSessionsOnce(v.id), vm.vehicleFaultsOnce(v.id), vm.vehicleNotesOnce(v.id))
+                            exportPdf.launch("DiagYar-${v.displayName}.pdf")
+                        }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(14.dp)) {
+                        Text("PDF پرونده ${v.displayName}")
+                    }
+                }
+                if (vehicles.isNotEmpty()) {
+                    Button(onClick = {
+                        scope.launch {
+                            val all = mutableListOf<String>()
+                            vehicles.forEach { v ->
+                                all += workbookPdfLines(v, vm.vehicleSessionsOnce(v.id), vm.vehicleFaultsOnce(v.id), vm.vehicleNotesOnce(v.id))
+                                all += ""
+                            }
+                            pendingPdf = "DiagYar_all_workbooks.pdf" to all
+                            exportPdf.launch("DiagYar-all-vehicles.pdf")
+                        }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
+                        Text("PDF همه خودروها")
+                    }
+                }
+            }
+        }
+        msg?.let { m -> item { DyCard { Text(m, style = MaterialTheme.typography.bodySmall) } } }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (confirmReplace) {
+        val b = preview?.backup
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("جایگزینی کامل داده‌ها؟") },
+            text = { Text("همه خودروها، سوابق و تنظیمات فعلی حذف و با محتوای پشتیبان جایگزین می‌شود. این کار قابل برگشت نیست؛ اگر مطمئن نیستید، «ادغام» را انتخاب کنید.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmReplace = false
+                    if (b != null) vm.applyBackup(b, RestoreMode.REPLACE) { ok, m -> msg = m; if (ok) preview = null }
+                }) { Text("بله، جایگزین شود") }
+            },
+            dismissButton = { OutlinedButton(onClick = { confirmReplace = false }) { Text("انصراف") } }
+        )
     }
 }

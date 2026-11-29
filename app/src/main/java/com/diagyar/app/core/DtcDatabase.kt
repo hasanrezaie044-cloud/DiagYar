@@ -119,4 +119,7 @@ object DtcDatabase {
         )
     }
     fun knownCodes(): Set<String> = DB.keys
+
+    /** True when a verified Persian explanation exists (vs. fallback/reference-only). */
+    fun hasPersian(code: String): Boolean = normalizeCode(code)?.let { it in DB } == true
 }

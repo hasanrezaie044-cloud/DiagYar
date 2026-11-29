@@ -10,6 +10,8 @@ import com.diagyar.app.data.*
 import com.diagyar.app.elm.*
 import com.diagyar.app.vehicle.*
 import kotlinx.coroutines.*
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.flow.*
 
 data class LivePoint(val pid: PidDefinition, val value: Double)
@@ -35,7 +37,8 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun safeLaunch(block: suspend CoroutineScope.() -> Unit): Job =
         viewModelScope.launch(crashHandler, block = block)
-    private val dao = DiagDatabase.get(app).dao()
+    private val db = DiagDatabase.get(app)
+    private val dao = db.dao()
     val settings = SettingsRepository(app)
     val sessions: StateFlow<List<SessionEntity>> = dao.sessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -98,12 +101,32 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     private val _adapterTest = MutableStateFlow<AdapterTestResult?>(null)
     val adapterTest: StateFlow<AdapterTestResult?> = _adapterTest
 
+    val garageVehicles: StateFlow<List<GarageVehicleEntity>> = dao.vehicles()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @Volatile private var lastWorkbookVehicleId: String? = null
+
+    fun vehicleFaults(vid: String) = dao.faults(vid)
+    suspend fun vehicleFaultsOnce(vid: String): List<FaultEntity> = dao.faultsOnce(vid)
+    suspend fun vehicleNotesOnce(vid: String): List<WorkbookNoteEntity> = dao.notes(vid).first()
+    suspend fun vehicleSessionsOnce(vid: String): List<SessionEntity> =
+        dao.sessions().first().filter { it.garageVehicleId == vid }
+    fun vehicleNotes(vid: String) = dao.notes(vid)
+    fun vehicleSessions(vid: String): Flow<List<SessionEntity>> =
+        sessions.map { list -> list.filter { it.garageVehicleId == vid } }
+
     init {
         safeLaunch {
             runCatching {
                 settings.selectedVehicleId.collect { id ->
                     VehicleDatabase.PROFILES.firstOrNull { it.id == id }?.let { _profile.value = it }
                 }
+            }
+        }
+        // Offline OBDex reference titles (CC0) for codes without a Persian entry.
+        safeLaunch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                getApplication<Application>().assets.open("dtc_reference.tsv").use { DtcReference.load(it) }
             }
         }
     }
@@ -199,6 +222,78 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Resolve the garage vehicle for a scan: by ECU/manual VIN when one is
+     * known (never duplicating a VIN), otherwise the no-VIN vehicle of the
+     * selected catalogue profile. Creates the profile on first sight and
+     * always refreshes lastSeenAt ("last connection").
+     */
+    private suspend fun resolveVehicleForScan(vin: String?): GarageVehicleEntity {
+        val now = System.currentTimeMillis()
+        val prof = _profile.value
+        fun catalogFields(v: GarageVehicleEntity) = v.copy(
+            lastSeenAt = now,
+            catalogProfileId = v.catalogProfileId ?: prof?.id,
+            manufacturerFa = v.manufacturerFa ?: prof?.manufacturerFa,
+            modelFa = v.modelFa ?: prof?.modelFa,
+            trimFa = v.trimFa ?: prof?.trimFa,
+            engineText = v.engineText ?: prof?.engineCode,
+            transmissionText = v.transmissionText ?: prof?.transmissionFa
+        )
+        if (vin != null) {
+            dao.vehicleByVin(vin)?.let { val e = catalogFields(it); dao.upsertVehicle(e); return e }
+            val created = GarageVehicleEntity(
+                id = java.util.UUID.randomUUID().toString(), vin = vin, vinSource = "ECU",
+                catalogProfileId = prof?.id, manufacturerFa = prof?.manufacturerFa,
+                modelFa = prof?.modelFa, trimFa = prof?.trimFa,
+                yearText = prof?.yearFrom?.toString(), engineText = prof?.engineCode,
+                transmissionText = prof?.transmissionFa, nickname = null, notes = null,
+                firstSeenAt = now, lastSeenAt = now)
+            dao.upsertVehicle(created); return created
+        }
+        val manualVin = runCatching { settings.manualVin.first() }.getOrNull()
+        if (manualVin != null) {
+            dao.vehicleByVin(manualVin)?.let { val e = catalogFields(it); dao.upsertVehicle(e); return e }
+            val created = GarageVehicleEntity(
+                id = java.util.UUID.randomUUID().toString(), vin = manualVin, vinSource = "MANUAL",
+                catalogProfileId = prof?.id, manufacturerFa = prof?.manufacturerFa,
+                modelFa = prof?.modelFa, trimFa = prof?.trimFa,
+                yearText = prof?.yearFrom?.toString(), engineText = prof?.engineCode,
+                transmissionText = prof?.transmissionFa, nickname = null, notes = null,
+                firstSeenAt = now, lastSeenAt = now)
+            dao.upsertVehicle(created); return created
+        }
+        val pid = prof?.id ?: "unknown"
+        dao.vehicleByCatalogNoVin(pid)?.let { val e = it.copy(lastSeenAt = now); dao.upsertVehicle(e); return e }
+        val created = GarageVehicleEntity(
+            id = java.util.UUID.randomUUID().toString(), vin = null, vinSource = "NONE",
+            catalogProfileId = prof?.id, manufacturerFa = prof?.manufacturerFa,
+            modelFa = prof?.modelFa, trimFa = prof?.trimFa,
+            yearText = prof?.yearFrom?.toString(), engineText = prof?.engineCode,
+            transmissionText = prof?.transmissionFa, nickname = null, notes = null,
+            firstSeenAt = now, lastSeenAt = now)
+        dao.upsertVehicle(created); return created
+    }
+
+    /** Apply one successful scan's codes to the vehicle workbook. */
+    private suspend fun reconcileFaults(
+        vehicleId: String, stored: List<String>, pending: List<String>, permanent: List<String>
+    ) {
+        val detected = mutableMapOf<String, String>()
+        pending.forEach { detected[it] = "PENDING" }
+        stored.forEach { detected[it] = "STORED" }
+        permanent.forEach { detected[it] = "PERMANENT" }
+        val entities = dao.faultsOnce(vehicleId)
+        val existing = entities.map { it.toRecord() }
+        val entityById = entities.associateBy { it.id }
+        val changed = FaultLogic.reconcile(vehicleId, existing, detected, System.currentTimeMillis()) { 0L }
+        for (rec in changed) {
+            val old = entityById[rec.id]
+            if (old != null && rec.id != 0L) dao.updateFault(rec.toEntity(old.repairDesc, old.parts))
+            else dao.insertFault(rec.toEntity())
+        }
+    }
+
     /** Robust scan: partial results preserved, each failed operation named, DB protected. */
     fun runScan() {
         if (scanJob?.isActive == true) { CrashLogger.info("runScan ignored: already scanning"); return }
@@ -244,6 +339,17 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val result = ScanResult(stored, pending, permanent, vin, ff, System.currentTimeMillis())
                 _scanState.value = ScanUiState.Completed(result, failures.toList(), noDataModes.toList())
+                // Workbook: resolve/create the vehicle profile and record
+                // this scan's faults. A workbook failure never fails the scan.
+                val garageVehicle = try { resolveVehicleForScan(vin) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { CrashLogger.record("resolveVehicleForScan()", e); null }
+                if (garageVehicle != null) {
+                    lastWorkbookVehicleId = garageVehicle.id
+                    try { reconcileFaults(garageVehicle.id, stored, pending, permanent) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { CrashLogger.record("reconcileFaults()", e) }
+                }
                 // Persist best-effort: a Room failure must not crash or invalidate the scan.
                 try {
                     val p = _profile.value
@@ -254,6 +360,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                         protocol = eng.detectedProtocol, vin = vin,
                         storedDtcs = stored.joinToString(","), pendingDtcs = pending.joinToString(","),
                         permanentDtcs = permanent.joinToString(","), isDemo = _isDemo.value,
+                        garageVehicleId = garageVehicle?.id,
                         snapshotJson = ff.entries.joinToString(";") { "${it.key}=${it.value}" }
                     ))
                 } catch (e: Exception) {
@@ -276,9 +383,161 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun clearDtcs(): Boolean = try {
-        engine?.clearDtcs() ?: false
+        val ok = engine?.clearDtcs() ?: false
+        if (ok) lastWorkbookVehicleId?.let { vid ->
+            try {
+                val entities = dao.faultsOnce(vid)
+                val entityById = entities.associateBy { it.id }
+                FaultLogic.markCleared(entities.map { it.toRecord() }, System.currentTimeMillis())
+                    .forEach { rec -> entityById[rec.id]?.let { old -> dao.updateFault(rec.toEntity(old.repairDesc, old.parts)) } }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { CrashLogger.record("markCleared()", e) }
+        }
+        ok
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { CrashLogger.record("clearDtcs()", e); false }
+
+    // ---------------- Garage / workbook user actions ----------------
+
+    fun createVehicle(nickname: String, vin: String?, catalog: VehicleProfile?) {
+        safeLaunch {
+            val now = System.currentTimeMillis()
+            runCatching {
+                dao.upsertVehicle(GarageVehicleEntity(
+                    id = java.util.UUID.randomUUID().toString(),
+                    vin = vin, vinSource = if (vin != null) "MANUAL" else "NONE",
+                    catalogProfileId = catalog?.id,
+                    manufacturerFa = catalog?.manufacturerFa, modelFa = catalog?.modelFa,
+                    trimFa = catalog?.trimFa, yearText = catalog?.yearFrom?.toString(),
+                    engineText = catalog?.engineCode, transmissionText = catalog?.transmissionFa,
+                    nickname = nickname.ifBlank { null }, notes = null,
+                    firstSeenAt = now, lastSeenAt = now))
+            }
+        }
+    }
+
+    fun updateVehicleInfo(id: String, nickname: String, notes: String) {
+        safeLaunch {
+            runCatching {
+                dao.vehicleById(id)?.let {
+                    dao.upsertVehicle(it.copy(
+                        nickname = nickname.ifBlank { null },
+                        notes = notes.ifBlank { null }))
+                }
+            }
+        }
+    }
+
+    /** Explicit user-declared repair (never inferred automatically). */
+    fun markRepair(faultId: Long, description: String, parts: String) {
+        safeLaunch {
+            runCatching {
+                val f = dao.faultById(faultId) ?: return@runCatching
+                val now = System.currentTimeMillis()
+                val rec = FaultLogic.markRepairReported(f.toRecord(), now)
+                dao.updateFault(rec.toEntity(description.ifBlank { null }, parts.ifBlank { null }))
+                dao.insertNote(WorkbookNoteEntity(
+                    vehicleId = f.vehicleId, faultId = faultId, kind = "REPAIR",
+                    text = description, atMs = now))
+            }
+        }
+    }
+
+    fun addNote(vehicleId: String, faultId: Long?, text: String) {
+        if (text.isBlank()) return
+        safeLaunch {
+            runCatching {
+                dao.insertNote(WorkbookNoteEntity(
+                    vehicleId = vehicleId, faultId = faultId, kind = "NOTE",
+                    text = text, atMs = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    // ---------------- Backup / restore ----------------
+
+    private val backupJson = kotlinx.serialization.json.Json {
+        prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true
+    }
+
+    suspend fun buildBackup(): BackupFile {
+        val prefs = BackupPreferences(
+            manualVin = runCatching { settings.manualVin.first() }.getOrNull(),
+            selectedVehicleId = runCatching { settings.selectedVehicleId.first() }.getOrNull(),
+            darkTheme = runCatching { settings.darkTheme.first() }.getOrDefault(false),
+            demoMode = runCatching { settings.demoMode.first() }.getOrDefault(false),
+            pollIntervalMs = runCatching { settings.pollIntervalMs.first() }.getOrDefault(300L)
+        )
+        return BackupFile(
+            formatVersion = BackupLogic.FORMAT_VERSION,
+            dbSchemaVersion = BackupLogic.DB_SCHEMA_VERSION,
+            appVersion = "1.3.0",
+            createdAtMs = System.currentTimeMillis(),
+            vehicles = dao.allVehiclesOnce().map { it.toBackup() },
+            sessions = dao.allSessionsOnce().map { it.toBackup() },
+            faults = dao.allFaultsOnce().map { it.toBackup() },
+            notes = dao.allNotesOnce().map { it.toBackup() },
+            recordings = dao.allRecordingsOnce().map { it.toBackup() },
+            preferences = prefs
+        )
+    }
+
+    suspend fun buildBackupJson(): String = backupJson.encodeToString(buildBackup())
+
+    fun markBackupExported() {
+        safeLaunch { runCatching { settings.setLastBackupAt(System.currentTimeMillis()) } }
+    }
+
+    data class BackupPreview(val backup: BackupFile?, val errors: List<String>)
+
+    fun parseBackup(text: String): BackupPreview = try {
+        val b = backupJson.decodeFromString<BackupFile>(text)
+        BackupPreview(b, BackupLogic.validate(b))
+    } catch (e: Exception) {
+        BackupPreview(null, listOf("فایل خوانا نیست یا قالب JSON معتبر ندارد: ${e.message ?: "خطای نامشخص"}"))
+    }
+
+    /**
+     * Transactional restore: any failure rolls the whole import back and
+     * the existing database is preserved untouched.
+     */
+    fun applyBackup(backup: BackupFile, mode: RestoreMode, onResult: (Boolean, String) -> Unit) {
+        safeLaunch {
+            try {
+                androidx.room.withTransaction(db) {
+                    val plan = when (mode) {
+                        RestoreMode.REPLACE -> {
+                            dao.clearNotes(); dao.clearFaults(); dao.clearSessions()
+                            dao.clearRecordings(); dao.clearVehicles()
+                            BackupLogic.planReplace(backup)
+                        }
+                        RestoreMode.MERGE -> BackupLogic.planMerge(buildBackup(), backup) {
+                            java.util.UUID.randomUUID().toString()
+                        }
+                    }
+                    plan.vehicles.forEach { dao.upsertVehicle(it.toEntity()) }
+                    plan.sessions.forEach { dao.insertSession(it.toEntity()) }
+                    plan.faults.forEach { dao.insertFault(it.toEntity()) }
+                    plan.notes.forEach { dao.insertNote(it.toEntity()) }
+                    plan.recordings.forEach { dao.insertRecording(it.toEntity()) }
+                }
+                if (mode == RestoreMode.REPLACE) {
+                    runCatching {
+                        settings.setManualVin(backup.preferences.manualVin)
+                        backup.preferences.selectedVehicleId?.let { settings.setVehicle(it) }
+                        settings.setDark(backup.preferences.darkTheme)
+                        settings.setDemo(backup.preferences.demoMode)
+                        settings.setPoll(backup.preferences.pollIntervalMs)
+                    }
+                }
+                onResult(true, if (mode == RestoreMode.MERGE) "بازیابی با ادغام انجام شد" else "بازیابی با جایگزینی انجام شد")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                CrashLogger.record("applyBackup($mode)", e)
+                onResult(false, "بازیابی ناموفق بود و داده‌های فعلی دست‌نخورده باقی ماند: ${e.message ?: "خطای نامشخص"}")
+            }
+        }
+    }
 
     private fun stopLiveInternal() {
         liveJob?.cancel(); liveJob = null; _isLive.value = false
