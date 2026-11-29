@@ -335,7 +335,7 @@ class DemoElmTransport : ElmTransport {
             lastCmd == "07" -> "47 01 05 00 00\r>"
             lastCmd == "0A" -> "4A 00 00\r>"
             lastCmd == "04" -> "44\r>"
-            lastCmd == "0900" -> "49 00 BE 3E B8 11\r>"
+            lastCmd == "0900" -> "49 00 FE 3E B8 11\r>"
             lastCmd == "0902" -> "014\r0: 49 02 01 31 44 34\r1: 47 50 30 30 52 35\r2: 35 42 31 32 33 34\r3: 35 36\r>"
             lastCmd.startsWith("02") -> "NO DATA\r>"
             else -> "OK\r>"
