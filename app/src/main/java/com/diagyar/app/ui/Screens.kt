@@ -337,11 +337,36 @@ fun AdapterTestScreen(vm: DiagViewModel) {
 @Composable
 fun DebugLogScreen(vm: DiagViewModel) {
     val log by vm.commLog.collectAsState()
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    var crashText by remember { mutableStateOf<String?>(null) }
+    var diagText by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableStateOf(0) }
+    LaunchedEffect(refreshKey) {
+        crashText = CrashLogger.lastCrashText()
+        diagText = CrashLogger.recentLogText()
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            SectionTitle("لاگ پیشرفته ارتباط ELM327")
-            Text("این بخش فقط برای عیب‌یابی فنی است و در صفحات عادی نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionTitle("گزارش خطا و لاگ پیشرفته")
+            Text("اگر برنامه بسته شد، دفعه بعد دقیقاً همین‌جا Stack Trace ثبت‌شده را می‌بینید و می‌توانید ارسال کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { refreshKey++ }) { Text("به‌روزرسانی") }
+                OutlinedButton(onClick = { CrashLogger.clear(); refreshKey++ }) { Text("پاک کردن لاگ") }
+            }
         }
+        crashText?.let { ct ->
+            item {
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("آخرین کرش ثبت‌شده", fontWeight = FontWeight.Bold, color = StatusBad)
+                        LtrText(ct)
+                    }
+                }
+            }
+        }
+        if (diagText.isNotBlank()) item {
+            DyCard { Text("لاگ تشخیصی (DiagLog)", fontWeight = FontWeight.Bold); LtrText(diagText) }
+        }
+        item { SectionTitle("لاگ ارتباط ELM327") }
         if (log.isEmpty()) item { DyCard { Text("هنوز فرمانی ارسال نشده است.") } }
         items(log.takeLast(80)) { e -> LtrText("${e.direction}: ${e.text}") }
         item { Spacer(Modifier.height(16.dp)) }

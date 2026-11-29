@@ -27,6 +27,14 @@ sealed interface ScanUiState {
 }
 
 class DiagViewModel(app: Application) : AndroidViewModel(app) {
+    private val crashHandler = CoroutineExceptionHandler { _, e ->
+        if (e !is CancellationException) {
+            CrashLogger.record("viewModelScope coroutine", e)
+            _error.value = "خطای داخلی ثبت شد: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+    private fun safeLaunch(block: suspend CoroutineScope.() -> Unit): Job =
+        viewModelScope.launch(crashHandler, block = block)
     private val dao = DiagDatabase.get(app).dao()
     val settings = SettingsRepository(app)
     val sessions: StateFlow<List<SessionEntity>> = dao.sessions()
@@ -38,7 +46,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     val profile: StateFlow<VehicleProfile?> = _profile
     fun selectProfile(p: VehicleProfile) {
         _profile.value = p
-        viewModelScope.launch { runCatching { settings.setVehicle(p.id) } }
+        safeLaunch { runCatching { settings.setVehicle(p.id) } }
     }
 
     // Non-volatile UI jobs; every job is cancelled before a replacement starts.
@@ -75,7 +83,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     val scanState: StateFlow<ScanUiState> = _scanState
     val scan: StateFlow<ScanResult?> = MutableStateFlow<ScanResult?>(null).also { ref ->
         // Derived view kept for report/history screens; source of truth is _scanState.
-        viewModelScope.launch {
+        safeLaunch {
             _scanState.collect { st -> if (st is ScanUiState.Completed) ref.value = st.result }
         }
     }
@@ -83,7 +91,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     val adapterTest: StateFlow<AdapterTestResult?> = _adapterTest
 
     init {
-        viewModelScope.launch {
+        safeLaunch {
             runCatching {
                 settings.selectedVehicleId.collect { id ->
                     VehicleDatabase.PROFILES.firstOrNull { it.id == id }?.let { _profile.value = it }
@@ -107,7 +115,8 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(address: String?, demo: Boolean) {
         connectJob?.cancel()
         stopLiveInternal()
-        connectJob = viewModelScope.launch {
+        connectJob = safeLaunch {
+            CrashLogger.info("Connect started (demo=$demo)")
             _busy.value = true; _error.value = null; _connectionLost.value = null; _isDemo.value = demo
             var newEngine: Elm327Engine? = null
             try {
@@ -154,13 +163,13 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
     fun reconnect() {
         val eng = engine ?: return
         connectJob?.cancel()
-        connectJob = viewModelScope.launch {
+        connectJob = safeLaunch {
             _busy.value = true; _error.value = null; _connectionLost.value = null
             try {
                 val ok = withTimeoutOrNull(30_000) { eng.reconnect() } ?: false
                 if (!ok) _error.value = "اتصال مجدد موفق نبود. وضعیت آداپتور و سوئیچ خودرو را بررسی کنید."
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = "خطای اتصال مجدد: ${e.message ?: "نامشخص"}" }
+            catch (e: Exception) { CrashLogger.record("reconnect()", e); _error.value = "خطای اتصال مجدد: ${e.message ?: "نامشخص"}" }
             finally { _busy.value = false }
         }
     }
@@ -173,23 +182,25 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
 
     fun runAdapterTest() {
         val eng = engine ?: run { _error.value = "ابتدا متصل شوید."; return }
-        viewModelScope.launch {
+        safeLaunch {
             _busy.value = true
             try { _adapterTest.value = eng.runAdapterTest() }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _error.value = "تست آداپتور ناموفق بود: ${e.message ?: "نامشخص"}" }
+            catch (e: Exception) { CrashLogger.record("runAdapterTest()", e); _error.value = "تست آداپتور ناموفق بود: ${e.message ?: "نامشخص"}" }
             finally { _busy.value = false }
         }
     }
 
     /** Robust scan: partial results preserved, each failed operation named, DB protected. */
     fun runScan() {
+        if (scanJob?.isActive == true) { CrashLogger.info("runScan ignored: already scanning"); return }
         val eng = engine ?: run { _scanState.value = ScanUiState.Failed("ابتدا به خودرو متصل شوید."); return }
         if (_stage.value != ConnectionStage.SESSION_READY) {
             _scanState.value = ScanUiState.Failed("جلسه عیب‌یابی آماده نیست؛ ابتدا اتصال ECU را کامل کنید."); return
         }
         scanJob?.cancel()
-        scanJob = viewModelScope.launch {
+        scanJob = safeLaunch {
+            CrashLogger.info("Diagnostic scan START")
             _busy.value = true
             val failures = mutableListOf<String>()
             val noDataModes = mutableListOf<String>()
@@ -234,15 +245,20 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                         snapshotJson = ff.entries.joinToString(";") { "${it.key}=${it.value}" }
                     ))
                 } catch (e: Exception) {
+                    CrashLogger.record("insertSession()", e)
                     failures.add("ذخیره در تاریخچه انجام نشد: ${e.message ?: "خطای پایگاه داده"}")
                     _scanState.value = ScanUiState.Completed(result, failures.toList(), noDataModes.toList())
                 }
             } catch (e: CancellationException) {
+                CrashLogger.info("Diagnostic scan cancelled")
                 throw e
-            } catch (e: Exception) {
-                _scanState.value = ScanUiState.Failed("خطای غیرمنتظره در اسکن: ${e.message ?: "نامشخص"}")
+            } catch (e: Throwable) {
+                // Last-resort guard: nothing from a scan may ever kill the process.
+                CrashLogger.record("runScan()", e)
+                _scanState.value = ScanUiState.Failed("خطای غیرمنتظره در اسکن: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 _busy.value = false
+                CrashLogger.info("Diagnostic scan END state=${_scanState.value.javaClass.simpleName}")
             }
         }
     }
@@ -264,7 +280,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         if (_stage.value != ConnectionStage.SESSION_READY) { _error.value = "جلسه عیب‌یابی آماده نیست."; return }
         liveJob?.cancel()
         _isLive.value = true
-        liveJob = viewModelScope.launch {
+        liveJob = safeLaunch {
             var backoffMs = 0L
             val failCounts = mutableMapOf<Int, Int>()
             try {
@@ -300,6 +316,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 // Normal stop path.
             } catch (e: Exception) {
+                CrashLogger.record("toggleLive loop", e)
                 _error.value = "پایش زنده متوقف شد: ${e.message ?: "نامشخص"}"
             } finally {
                 _isLive.value = false
@@ -309,7 +326,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveRecording() {
         val h = _history.value; if (h.isEmpty()) return
-        viewModelScope.launch {
+        safeLaunch {
             try {
                 for ((pid, values) in h) {
                     val def = PidDefinitions.byPid(pid) ?: continue
@@ -319,7 +336,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                         valuesCsv = values.joinToString(","), isDemo = _isDemo.value
                     ))
                 }
-            } catch (e: Exception) { _error.value = "ذخیره ضبط انجام نشد: ${e.message ?: "خطای پایگاه داده"}" }
+            } catch (e: Exception) { CrashLogger.record("saveRecording()", e); _error.value = "ذخیره ضبط انجام نشد: ${e.message ?: "خطای پایگاه داده"}" }
         }
     }
 

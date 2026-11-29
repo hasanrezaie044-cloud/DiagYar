@@ -51,7 +51,7 @@ class Elm327Engine(private val transport: ElmTransport) {
         addLog("TX", cmd)
         try {
             transport.write(cmd)
-        } catch (e: IOException) { onTransportLost(e); throw e }
+        } catch (e: IOException) { CrashLogger.record("ELM write $cmd", e); onTransportLost(e); throw e }
         val resp = try {
             withTimeoutOrNull(timeoutMs) { transport.readUntilPrompt(timeoutMs) }
                 ?: throw IOException("Timeout waiting for ELM327 response to $cmd")
@@ -131,13 +131,16 @@ class Elm327Engine(private val transport: ElmTransport) {
             return if (e.message?.contains("Timeout", true) == true || e.message?.contains("No ELM prompt", true) == true)
                 DtcReadResult.Timeout else DtcReadResult.Error(e.message ?: "خطای ارتباط")
         } catch (e: Exception) { return DtcReadResult.Error(e.message ?: "خطای نامشخص") }
+        // Parse exactly once; any parser surprise becomes Unsupported, never a crash.
+        val parsed: List<Int>? = try { ElmParser.responseBytes(resp, mode) }
+            catch (e: Exception) { CrashLogger.record("DTC parse mode %02X".format(mode), e); null }
         return when {
             resp.contains("NO DATA", true) -> DtcReadResult.NoData
             resp.contains("UNABLE TO CONNECT", true) -> DtcReadResult.Error("ECU پاسخ نمی‌دهد (UNABLE TO CONNECT)")
-            resp.contains("7F", true) && ElmParser.responseBytes(resp, mode) == null -> DtcReadResult.Unsupported
-            ElmParser.responseBytes(resp, mode) == null -> DtcReadResult.Unsupported
+            parsed == null -> DtcReadResult.Unsupported
             else -> {
-                val codes = runCatching { ElmParser.parseDtcs(resp, mode) }.getOrDefault(emptyList())
+                val codes = try { ElmParser.decodeDtcBytes(parsed) }
+                    catch (e: Exception) { CrashLogger.record("DTC decode mode %02X".format(mode), e); emptyList() }
                 if (codes.isEmpty()) DtcReadResult.NoFaults else DtcReadResult.Codes(codes)
             }
         }
@@ -165,15 +168,19 @@ class Elm327Engine(private val transport: ElmTransport) {
         return ElmParser.parseVin(resp)
     }
 
+    /** Every step (send, parse, formula) is guarded per PID: one bad frame cannot abort the scan. */
     suspend fun readFreezeFrame(): Map<String, Double> {
         val out = mutableMapOf<String, Double>()
         for (def in PidDefinitions.ALL.take(12)) {
-            val resp = runCatching { send("02%02X00".format(def.pid), 4000) }.getOrDefault("")
-            val data = ElmParser.responseBytes(resp, 0x02, def.pid)
-            if (data != null && data.size >= 1) {
-                // Mode 02 response has an extra frame-number byte.
-                def.formula(data.drop(1))?.let { out[def.nameFa] = it }
-            }
+            try {
+                val resp = send("02%02X00".format(def.pid), 4000)
+                val data = ElmParser.responseBytes(resp, 0x02, def.pid)
+                if (data != null && data.size >= 2) {
+                    // Mode 02 response has an extra frame-number byte.
+                    ValueSafety.sanitize(def.formula(data.drop(1)), def)?.let { out[def.nameFa] = it }
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { CrashLogger.record("FreezeFrame PID %02X".format(def.pid), e) }
         }
         return out
     }

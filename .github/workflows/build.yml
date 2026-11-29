@@ -9,6 +9,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -17,34 +22,57 @@ jobs:
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Validate signing secrets (fail clearly, never fall back to debug signing)
+        run: |
+          missing=0
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::Missing required repository secret: $v"; missing=1; fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Signing secrets are missing. The signed Release APK cannot be produced."
+            exit 1
+          fi
+          echo "All signing secrets present."
+      - name: Decode keystore (temporary file, never committed, never printed)
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/diagyar-release.jks"
+          test -s "$RUNNER_TEMP/diagyar-release.jks"
+          echo "DIAGYAR_KEYSTORE_FILE=$RUNNER_TEMP/diagyar-release.jks" >> "$GITHUB_ENV"
       - name: Unit tests
         run: |
           set -o pipefail
           gradle :app:testDebugUnitTest --stacktrace 2>&1 | tee /tmp/test.log
-      - name: Build debug APK
+      - name: Build debug APK (comparison)
+        run: gradle :app:assembleDebug --stacktrace
+      - name: Build SIGNED release APK
+        run: gradle :app:clean :app:assembleRelease --stacktrace
+      - name: Verify release APK signature and package
         run: |
-          set -o pipefail
-          gradle :app:assembleDebug --stacktrace 2>&1 | tee /tmp/debug.log
-      - name: Build release APK (unsigned, for sideload testing only)
-        run: gradle :app:assembleRelease --stacktrace
+          APK=$(ls app/build/outputs/apk/release/*release*.apk | head -n 1)
+          echo "Verifying: $APK"
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(ls "$SDK_DIR"/build-tools/*/apksigner | sort -V | tail -n 1)
+          AAPT=$(ls "$SDK_DIR"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          PKG=$("$AAPT" dump badging "$APK" | sed -n "s/package: name='\([^']*\)'.*/\1/p")
+          echo "Package: $PKG"
+          if [ "$PKG" != "com.diagyar.app" ]; then echo "::error::Unexpected package: $PKG"; exit 1; fi
+          mv "$APK" app/build/outputs/apk/release/DiagYar-release-signed.apk
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with: { name: DiagYar-Signed-Release-APK, path: app/build/outputs/apk/release/DiagYar-release-signed.apk }
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
-        with: { name: DiagYar-debug-APK, path: app/build/outputs/apk/debug/*.apk }
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
-        with: { name: DiagYar-release-unsigned-APK, path: app/build/outputs/apk/release/*.apk }
-      - name: Report build failure as issue (log access workaround)
+        with: { name: DiagYar-Debug-APK, path: app/build/outputs/apk/debug/*.apk }
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/diagyar-release.jks"
+      - name: Report build failure as annotations
         if: failure()
+        run: |
+          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED" /tmp/test.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
+          grep -a -h -B1 -A1 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 20 | while IFS= read -r l; do echo "::error::TEST-FAIL: $l"; done
+          { echo "Automated CI failure report for commit $GITHUB_SHA"; echo '```'; tail -n 80 /tmp/test.log 2>/dev/null; echo '```'; } > /tmp/report.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "CI failure: $GITHUB_SHA" --body-file /tmp/report.md || true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED|AssertionError|Execution failed|> Task" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
-          awk '/What went wrong/{f=1} f&&c<25{print; c++}' /tmp/test.log 2>/dev/null | while IFS= read -r l; do echo "::warning::CI-WHY: $l"; done
-          grep -a -h -B1 -A1 "<failure\|<error" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::TEST-FAIL: $l"; done
-          grep -aE "Caused by:|Suppressed:" /tmp/test.log /tmp/debug.log 2>/dev/null | head -n 12 | while IFS= read -r l; do echo "::warning::CI-CAUSE: $l"; done
-          { echo "Automated CI failure report for commit $GITHUB_SHA"; echo '```';
-            tail -n 120 /tmp/test.log /tmp/debug.log 2>/dev/null; echo '```'; } > /tmp/report.md
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "CI failure: $GITHUB_SHA" --body-file /tmp/report.md || true
-      # Release signing (optional): add secrets ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD,
-      # KEY_ALIAS, KEY_PASSWORD and a signingConfigs block reading keystore.properties from env.
-      # No keystore or secret is committed to this repository.
