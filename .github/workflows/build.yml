@@ -41,9 +41,9 @@ jobs:
           BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
           echo "$BADGE"
           echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='4'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.1'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::Debug APK verified: com.diagyar.app, versionName 1.2.1, versionCode 4."
+          echo "$BADGE" | grep -q "versionCode='5'" || { echo "::error::versionCode is not 3"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.2'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
+          echo "::notice::Debug APK verified: com.diagyar.app, versionName 1.2.2, versionCode 5."
       - name: Validate signing secrets (fail clearly, never fall back to debug signing)
         run: |
           missing=0
@@ -110,7 +110,7 @@ jobs:
               echo "::notice::Keystore is legacy PKCS12 (JDK keytool rejected it). Converting container with openssl; same private key and certificate."
               TMPD=$(mktemp -d)
               KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -legacy -in "$KS" -passin env:KEYSTORE_PASSWORD -nodes -out "$TMPD/key.pem" 2>/dev/null
-              KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -export -in "$TMPD/key.pem" -name "DiagYar" -passout env:KEYSTORE_PASSWORD -out "$TMPD/converted.p12" 2>/dev/null
+              KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" openssl pkcs12 -export -in "$TMPD/key.pem" -name "$KEY_ALIAS" -passout env:KEYSTORE_PASSWORD -out "$TMPD/converted.p12" 2>/dev/null
               if keytool -list -storetype PKCS12 -keystore "$TMPD/converted.p12" -storepass "$KEYSTORE_PASSWORD" > /tmp/kslist.txt 2>/dev/null; then
                 cp "$TMPD/converted.p12" "$KS"
                 OPENED="PKCS12 (converted from legacy, same key)"
@@ -127,22 +127,22 @@ jobs:
           echo "::notice::Opened: $OPENED"
           grep -iE "alias|friendlyName" /tmp/kslist.txt | head -n 10 || true
           # 3) Exact alias check: must be exactly "DiagYar" (project owner's configured alias).
-          if grep -qiE "^DiagYar,|friendlyName:[[:space:]]*DiagYar" /tmp/kslist.txt; then
-            echo "::notice::Alias 'DiagYar' confirmed present."
+          if grep -qiE "^${KEY_ALIAS},|friendlyName:[[:space:]]*${KEY_ALIAS}" /tmp/kslist.txt; then
+            echo "::notice::Alias '$KEY_ALIAS' confirmed present."
           else
-            echo "::error::Exact alias 'DiagYar' was NOT found in the keystore. Aliases listed above."
+            echo "::error::Exact alias from KEY_ALIAS secret was NOT found in the keystore. Aliases listed above."
             exit 1
           fi
           # 4) Verify the private-key password separately (certreq exercises the key; output discarded).
-          if keytool -certreq -alias "DiagYar" -keystore "$KS" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -file /tmp/req.csr 2>/tmp/keyerr.txt; then
-            echo "::notice::Private-key password verified for alias 'DiagYar'."
+          if keytool -certreq -alias "$KEY_ALIAS" -keystore "$KS" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -file /tmp/req.csr 2>/tmp/keyerr.txt; then
+            echo "::notice::Private-key password verified for alias '$KEY_ALIAS'."
             rm -f /tmp/req.csr
           else
-            echo "::error::Private-key password verification failed for alias 'DiagYar' (KEY_PASSWORD mismatch)."
+            echo "::error::Private-key password verification failed for KEY_ALIAS (KEY_PASSWORD mismatch)."
             sed 's/^/::warning::keytool: /' /tmp/keyerr.txt | head -n 5
             exit 1
           fi
-          echo "KEY_ALIAS_VERIFIED=DiagYar" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS_VERIFIED=$KEY_ALIAS" >> "$GITHUB_ENV"
       - name: Build SIGNED release APK (original key, only if verification passed)
         if: steps.origsign.outcome == 'success'
         run: |
@@ -196,9 +196,9 @@ jobs:
           BADGE=$("$AAPT" dump badging "$APK" | head -n 1)
           echo "$BADGE"
           echo "$BADGE" | grep -q "name='com.diagyar.app'" || { echo "::error::Wrong package"; exit 1; }
-          echo "$BADGE" | grep -q "versionCode='4'" || { echo "::error::versionCode is not 3"; exit 1; }
-          echo "$BADGE" | grep -q "versionName='1.2.1'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
-          echo "::notice::TEST-SIGNED APK verified: com.diagyar.app v1.2.1 (4), signature OK (temporary test key)."
+          echo "$BADGE" | grep -q "versionCode='5'" || { echo "::error::versionCode is not 3"; exit 1; }
+          echo "$BADGE" | grep -q "versionName='1.2.2'" || { echo "::error::versionName is not 1.2.0"; exit 1; }
+          echo "::notice::TEST-SIGNED APK verified: com.diagyar.app v1.2.2 (5), signature OK (temporary test key)."
       - name: Upload TEST-SIGNED release APK (NOT production)
         uses: actions/upload-artifact@v4
         with: { name: DiagYar-TEST-SIGNED-RELEASE-APK, path: app/build/outputs/apk/release/DiagYar-TEST-SIGNED-RELEASE.apk }

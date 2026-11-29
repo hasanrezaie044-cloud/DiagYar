@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.diagyar.app.core.CrashLogger
 import com.diagyar.app.ui.*
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         CrashLogger.init(applicationContext)
         setContent {
@@ -45,7 +47,7 @@ class MainActivity : ComponentActivity() {
             }
             permissionState = hasPermState
             val vm: DiagViewModel = viewModel()
-            val dark by vm.settings.darkTheme.collectAsState(initial = true)
+            val dark by vm.settings.darkTheme.collectAsState(initial = false)
             DiagYarTheme(dark = dark) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     var currentTab by remember { mutableStateOf(Tab.HOME) }

@@ -42,14 +42,15 @@ enum class Tab(val titleFa: String, val icon: ImageVector) {
 }
 enum class MorePage(val titleFa: String) {
     MENU("بیشتر"), CONNECT("اتصال آداپتور"), TEST("تست آداپتور"), HISTORY("سوابق"),
-    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), DIAGNOSTICS("گزارش خطا و عیب‌یابی"), SETTINGS("تنظیمات")
+    REPORT("گزارش سلامت"), ENHANCED("عیب‌یابی پیشرفته"), DEBUG("لاگ پیشرفته"), DIAGNOSTICS("گزارش خطا و عیب‌یابی"), HELP("راهنما و آموزش"), ABOUT("درباره دیاگ‌یار"), SETTINGS("تنظیمات")
 }
 
 @Composable
 fun DyCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(18.dp), content = content)
     }
 }
@@ -645,7 +646,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.2.1 (4)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.2.2 (5)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -693,6 +694,60 @@ fun CrashDiagnosticsScreen() {
     }
 }
 
+@Composable
+fun HelpScreen() {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            SectionTitle("راهنمای استفاده")
+            DyCard {
+                Text("۱) اتصال به دستگاه", fontWeight = FontWeight.Bold)
+                Text("آداپتور ELM327 را به سوکت OBD خودرو (معمولاً زیر داشبورد سمت راننده) وصل کنید، سوئیچ را روی ON بگذارید و از بخش «اتصال آداپتور» دستگاه جفت‌شده را انتخاب کنید.")
+            }
+            DyCard {
+                Text("۲) شروع عیب‌یابی", fontWeight = FontWeight.Bold)
+                Text("وقتی هر پنج مرحله اتصال کامل شد و وضعیت «جلسه عیب‌یابی آماده است» را دیدید، از زبانه «عیب‌یابی» دکمه «شروع اسکن ECU» را بزنید. اسکن شامل خطاهای ذخیره‌شده (Mode 03)، در انتظار (Mode 07)، دائمی (Mode 0A)، شماره VIN و Freeze Frame است.")
+            }
+            DyCard {
+                Text("۳) معنی کدهای خطا", fontWeight = FontWeight.Bold)
+                Text("روی هر کد خطا بزنید تا شرح فارسی، علل احتمالی و گام‌های بازرسی را ببینید. «علل احتمالی» تشخیص قطعی نیست؛ تشخیص نهایی با تست قطعه و نقشه سیم‌کشی انجام می‌شود.")
+            }
+            DyCard {
+                Text("۴) پاک کردن خطا", fontWeight = FontWeight.Bold)
+                Text("پاک‌کردن کد (Mode 04) فقط بعد از تعمیر معنا دارد؛ علت خرابی را رفع نمی‌کند و Freeze Frame را هم پاک می‌کند.")
+            }
+            DyCard {
+                Text("۵) نکات مهم", fontWeight = FontWeight.Bold)
+                Text("• اتصال بلوتوث به‌تنهایی یعنی اتصال به ECU نیست.\n• ELM327 استاندارد فقط ECU موتور را می‌خواند؛ ABS، ایربگ و گیربکس ابزار اختصاصی می‌خواهند.\n• در خودروهای قدیمی K-Line، کلون‌های ضعیف V2.1 ممکن است پاسخ ندهند.")
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun AboutScreen() {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            SectionTitle("درباره دیاگ‌یار")
+            DyCard {
+                Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
+                Text("نسخه برنامه: ۱٫۲٫۲ (۵)", style = MaterialTheme.typography.bodySmall)
+                Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
+            }
+            DyCard {
+                Text("قابلیت‌ها", fontWeight = FontWeight.Bold)
+                Text("• OBD-II استاندارد واقعی: خطاها، داده زنده، Freeze Frame و VIN (در صورت پشتیبانی ECU)\n• تست سازگاری آداپتور و هشدار کلون\n• سوابق و گزارش PDF\n• گزارش خطای داخلی برای عیب‌یابی برنامه")
+            }
+            DyCard {
+                Text("محدودیت‌های صادقانه", fontWeight = FontWeight.Bold)
+                Text("• ABS، ایربگ (SRS)، BCM و گیربکس با ELM327 استاندارد قابل خواندن نیستند و در برنامه «پیاده‌سازی نشده» اعلام می‌شوند.\n• همه داده‌ها روی گوشی می‌مانند؛ بدون حساب، سرور و تبلیغات.\n• خواندن VIN به پشتیبانی ECU خودرو بستگی دارد.", style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
 /* ---------------- MORE (hub + secondary pages) ---------------- */
 @Composable
 fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () -> Unit, dark: Boolean, setDark: (Boolean) -> Unit, page: MorePage, setPage: (MorePage) -> Unit) {
@@ -707,6 +762,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                 Triple("سوابق", "جلسه‌ها و ضبط‌های قبلی", MorePage.HISTORY),
                 Triple("لاگ پیشرفته", "فرمان‌های خام ELM327 (فنی)", MorePage.DEBUG),
                 Triple("گزارش خطا و عیب‌یابی", "کرش‌ها، لاگ عملیات، کپی و اشتراک گزارش", MorePage.DIAGNOSTICS),
+                Triple("راهنما و آموزش", "اتصال، اسکن، معنی کدها و نکات مهم", MorePage.HELP),
+                Triple("درباره دیاگ‌یار", "نسخه، قابلیت‌ها و محدودیت‌های فنی", MorePage.ABOUT),
                 Triple("تنظیمات", "تم، دمو و فاصله نمونه‌برداری", MorePage.SETTINGS),
             ).forEach { (t, s, target) ->
                 item {
@@ -727,6 +784,8 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
         MorePage.ENHANCED -> { BackBar(MorePage.ENHANCED.titleFa) { setPage(MorePage.MENU) }; EnhancedScreen(vm) }
         MorePage.DEBUG -> { BackBar(MorePage.DEBUG.titleFa) { setPage(MorePage.MENU) }; DebugLogScreen(vm) }
         MorePage.DIAGNOSTICS -> { BackBar(MorePage.DIAGNOSTICS.titleFa) { setPage(MorePage.MENU) }; CrashDiagnosticsScreen() }
+        MorePage.HELP -> { BackBar(MorePage.HELP.titleFa) { setPage(MorePage.MENU) }; HelpScreen() }
+        MorePage.ABOUT -> { BackBar(MorePage.ABOUT.titleFa) { setPage(MorePage.MENU) }; AboutScreen() }
         MorePage.SETTINGS -> { BackBar(MorePage.SETTINGS.titleFa) { setPage(MorePage.MENU) }; SettingsScreen(vm, dark, setDark) { setPage(MorePage.DIAGNOSTICS) } }
     }
 }

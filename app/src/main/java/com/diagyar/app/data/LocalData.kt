@@ -46,7 +46,7 @@ abstract class DiagDatabase : RoomDatabase() {
 private val Context.dataStore by preferencesDataStore("diagyar_settings")
 
 class SettingsRepository(private val context: Context) {
-    val darkTheme: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("dark")] ?: true }
+    val darkTheme: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("dark")] ?: false } // light-first design
     val demoMode: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("demo")] ?: false }
     val selectedVehicleId: Flow<String?> = context.dataStore.data.map { it[stringPreferencesKey("vehicle")] }
     val pollIntervalMs: Flow<Long> = context.dataStore.data.map { it[longPreferencesKey("poll")] ?: 300L }

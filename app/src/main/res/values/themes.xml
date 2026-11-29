@@ -1,2 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><style name="Theme.DiagYar" parent="android:Theme.Material.NoActionBar" /></resources>
+<resources><style name="Theme.DiagYar" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.DiagYar.App</item>
+    </style>
+    <style name="Theme.DiagYar.App" parent="android:Theme.Material.NoActionBar" /></resources>
