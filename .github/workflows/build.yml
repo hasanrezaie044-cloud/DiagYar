@@ -38,6 +38,20 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/diagyar-release.jks"
           test -s "$RUNNER_TEMP/diagyar-release.jks"
           echo "DIAGYAR_KEYSTORE_FILE=$RUNNER_TEMP/diagyar-release.jks" >> "$GITHUB_ENV"
+      - name: Verify key alias exists in keystore (diagnostic, no secrets printed)
+        run: |
+          LIST=$(keytool -list -keystore "$RUNNER_TEMP/diagyar-release.jks" -storepass "$KEYSTORE_PASSWORD" 2>&1) || {
+            echo "::error::KEYSTORE_PASSWORD does not open the decoded keystore (or KEYSTORE_BASE64 is not a valid keystore)."
+            exit 1
+          }
+          echo "$LIST" | grep -i "alias" || true
+          if echo "$LIST" | grep -qi "^${KEY_ALIAS},"; then
+            echo "Key alias '$KEY_ALIAS' found in keystore."
+          else
+            echo "::error::KEY_ALIAS '$KEY_ALIAS' was NOT found in the keystore. Available aliases are printed above."
+            echo "::error::Fix the KEY_ALIAS secret to exactly match one alias, or re-create the keystore with that alias."
+            exit 1
+          fi
       - name: Unit tests
         run: |
           set -o pipefail
