@@ -3,6 +3,8 @@ package com.diagyar.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +95,75 @@ fun stageColor(s: ConnectionStage): Color = when (s) {
 }
 
 /* ---------------- HOME ---------------- */
+
+/**
+ * Approved floating frosted-glass bottom navigation.
+ * Real backdrop blur needs heavy graphics APIs; the lightweight approved fallback
+ * is a translucent surface (88% white / dark surface) + thin light border + soft
+ * shadow, which reproduces the mockup without per-frame blur cost. Scaffold
+ * reserves this bar's height, so content is never hidden behind it.
+ */
+@Composable
+fun GlassBottomNavigation(current: Tab, onSelect: (Tab) -> Unit) {
+    val order = listOf(Tab.HOME, Tab.VEHICLE, Tab.SCAN, Tab.LIVE, Tab.MORE)
+    val labels = mapOf(Tab.HOME to "خانه", Tab.VEHICLE to "خودرو", Tab.SCAN to "اسکن",
+        Tab.LIVE to "داده زنده", Tab.MORE to "بیشتر")
+    val glass = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF1B2739).copy(alpha = 0.92f)
+        else Color.White.copy(alpha = 0.88f)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .shadow(14.dp, RoundedCornerShape(50), clip = false)
+                .clip(RoundedCornerShape(50))
+                .background(glass)
+                .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(50))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            order.forEach { t ->
+                val selected = current == t
+                if (selected) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).background(ElectricBlue)
+                            .clickable { onSelect(t) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(t.icon, contentDescription = labels[t], tint = Color.White, modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(labels[t] ?: t.titleFa, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Column(
+                        Modifier.clip(RoundedCornerShape(50)).clickable { onSelect(t) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(t.icon, contentDescription = labels[t], tint = Navy.copy(alpha = 0.75f), modifier = Modifier.size(21.dp))
+                        Text(labels[t] ?: t.titleFa, color = Navy.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCard(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = ElectricBlue, modifier = Modifier.size(20.dp))
+            }
+            Text(value, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = Navy, modifier = Modifier.padding(top = 6.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 fun DyHero(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     // Signature blue-tinted hero surface (layered composition, not a plain white card).
@@ -178,6 +250,15 @@ fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMo
                 OutlinedButton(onClick = goConnect, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Filled.Bluetooth, null); Spacer(Modifier.width(6.dp)); Text(if (ready) "مدیریت اتصال" else "اتصال آداپتور")
                 }
+            }
+        }
+        // --- Real-data summary row (approved dashboard) ---
+        item {
+            val completed = scanState as? ScanUiState.Completed
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard("کد خطای فعال", completed?.let { faNum(it.result.stored.size + it.result.pending.size + it.result.permanent.size) } ?: "—", Icons.Filled.Warning, Modifier.weight(1f))
+                StatCard("جلسه‌های اسکن", faNum(sessions.size), Icons.Filled.History, Modifier.weight(1f))
+                StatCard("وضعیت اتصال", if (stage == ConnectionStage.SESSION_READY) "متصل" else "قطع", Icons.Filled.Bluetooth, Modifier.weight(1f))
             }
         }
         // --- Shortcut tiles (asymmetric composition) ---
@@ -383,9 +464,14 @@ fun ConnectScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: 
             PageHeader("اتصال آداپتور ELM327", "آداپتور مناسب را انتخاب کنید؛ اتصال خودکار به دستگاه ناشناس انجام نمی‌شود.")
             DyCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size((54 * scale).dp).clip(CircleShape)
-                        .background(stageColor(stage).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Bluetooth, null, tint = stageColor(stage), modifier = Modifier.size(28.dp))
+                    // Concentric radar rings (approved connect-screen motif)
+                    Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(92.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.18f), CircleShape))
+                        Box(Modifier.size(70.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.30f), CircleShape))
+                        Box(Modifier.size((54 * scale).dp).clip(CircleShape)
+                            .background(stageColor(stage).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Bluetooth, null, tint = stageColor(stage), modifier = Modifier.size(28.dp))
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {

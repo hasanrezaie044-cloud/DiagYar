@@ -82,16 +82,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            NavigationBar {
-                                Tab.values().forEach { t ->
-                                    NavigationBarItem(
-                                        selected = currentTab == t,
-                                        onClick = { currentTab = t; if (t == Tab.MORE) morePage = MorePage.MENU },
-                                        icon = { Icon(t.icon, contentDescription = t.titleFa) },
-                                        label = { Text(t.titleFa) }
-                                    )
-                                }
+                            // Approved floating frosted-glass capsule. Scaffold
+                            // reserves its height in `padding`, so no screen
+                            // content is ever hidden behind it.
+                            GlassBottomNavigation(currentTab) { t ->
+                                currentTab = t; if (t == Tab.MORE) morePage = MorePage.MENU
                             }
                         }
                     ) { padding ->
