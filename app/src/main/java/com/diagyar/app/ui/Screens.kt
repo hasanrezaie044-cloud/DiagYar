@@ -177,9 +177,15 @@ fun DyHero(modifier: Modifier = Modifier, content: @Composable ColumnScope.() ->
 }
 
 @Composable
-fun SpecRow(label: String, value: String, ltrValue: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun SpecRow(label: String, value: String, ltrValue: Boolean = false, icon: ImageVector? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = ElectricBlue, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (ltrValue) LtrText(value, bold = true) else Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -188,89 +194,67 @@ fun SpecRow(label: String, value: String, ltrValue: Boolean = false) {
 fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMore: (MorePage) -> Unit = {}) {
     val stage by vm.stage.collectAsState(); val profile by vm.profile.collectAsState()
     val demo by vm.isDemo.collectAsState(); val sessions by vm.sessions.collectAsState()
-    val scanState by vm.scanState.collectAsState()
+    val scanState by vm.scanState.collectAsState(); val pids by vm.selectedPids.collectAsState()
     val ready = stage == ConnectionStage.SESSION_READY
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("دیاگ‌یار", style = MaterialTheme.typography.headlineMedium, color = Navy)
-                    Text("عیب‌یابی حرفه‌ای خودروهای داخلی", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Text("دیاگ‌یار", style = MaterialTheme.typography.headlineMedium, color = Navy)
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(26.dp))
                 }
             }
             if (demo) AssistChip(onClick = {}, label = { Text("حالت دمو — داده‌ها واقعی نیستند") }, modifier = Modifier.padding(top = 6.dp))
         }
-        // --- Vehicle identity hero ---
+        // Vehicle hero (approved: car art + identity + chips + connection pill)
         item {
             DyHero {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(74.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(42.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(profile?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده", style = MaterialTheme.typography.titleLarge, color = Navy)
-                        Text(profile?.let { it.trimFa } ?: "برای شروع یک خودرو انتخاب کنید", color = Navy.copy(alpha = 0.75f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Text(profile?.let { it.trimFa } ?: "برای شروع یک خودرو انتخاب کنید", color = Navy.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                             profile?.let {
                                 AssistChip(onClick = {}, label = { Text("موتور ${it.engineCode}") })
                                 AssistChip(onClick = {}, label = { Text(it.transmissionFa) })
                             }
                         }
                     }
+                    Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(96.dp))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusDot(active = ready, good = true)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stage.fa, color = if (ready) Color(0xFF0B7A55) else Navy, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    TextButton(onClick = { go(Tab.VEHICLE) }) { Text("مشخصات خودرو") }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(50))
+                        .background(if (ready) Color(0xFFDFF5E9) else Color.White.copy(alpha = 0.75f))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusDot(active = ready, good = true)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (ready) "بلوتوث ELM327 متصل است" else "آداپتور متصل نیست — ${stage.fa}",
+                        color = if (ready) Color(0xFF0B7A55) else Navy,
+                        fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { go(Tab.VEHICLE) }) { Text("مشخصات") }
                 }
             }
         }
-        // --- Dominant scan action ---
+        // Dominant scan action (approved)
         item {
-            Button(onClick = { go(Tab.SCAN) }, modifier = Modifier.fillMaxWidth().height(62.dp), shape = RoundedCornerShape(20.dp),
+            Button(onClick = { go(Tab.SCAN) }, modifier = Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue)) {
-                Icon(Icons.Filled.Search, null, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("شروع عیب‌یابی کامل", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    Text(if (ready) "ECU آماده اسکن است" else "برای اسکن ابتدا متصل شوید", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { go(Tab.LIVE) }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) {
-                    Icon(Icons.Filled.ShowChart, null); Spacer(Modifier.width(6.dp)); Text("داده زنده")
-                }
-                OutlinedButton(onClick = goConnect, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) {
-                    Icon(Icons.Filled.Bluetooth, null); Spacer(Modifier.width(6.dp)); Text(if (ready) "مدیریت اتصال" else "اتصال آداپتور")
-                }
+                Icon(Icons.Filled.Search, null, modifier = Modifier.size(23.dp)); Spacer(Modifier.width(10.dp))
+                Text("اسکن کامل عیب‌یابی خودرو", style = MaterialTheme.typography.titleMedium, color = Color.White)
             }
         }
-        // --- Real-data summary row (approved dashboard) ---
+        // Real-data summary row (approved order: history | live params | active faults)
         item {
             val completed = scanState as? ScanUiState.Completed
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("کد خطای فعال", completed?.let { faNum(it.result.stored.size + it.result.pending.size + it.result.permanent.size) } ?: "—", Icons.Filled.Warning, Modifier.weight(1f))
-                StatCard("جلسه‌های اسکن", faNum(sessions.size), Icons.Filled.History, Modifier.weight(1f))
-                StatCard("وضعیت اتصال", if (stage == ConnectionStage.SESSION_READY) "متصل" else "قطع", Icons.Filled.Bluetooth, Modifier.weight(1f))
-            }
-        }
-        // --- Shortcut tiles (asymmetric composition) ---
-        item {
-            SectionTitle("دسترسی سریع")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile("کدهای خطا", "DTC و جزئیات", Icons.Filled.Warning, Modifier.weight(1f)) { go(Tab.SCAN) }
-                ShortcutTile("سوابق اسکن", "تاریخچه عیب‌یابی", Icons.Filled.History, Modifier.weight(1f)) { goMore(MorePage.HISTORY) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
-                ShortcutTile("گزارش سلامت", "PDF و خلاصه", Icons.Filled.Assessment, Modifier.weight(1f)) { goMore(MorePage.REPORT) }
-                ShortcutTile("تست آداپتور", "سازگاری ELM327", Icons.Filled.Speed, Modifier.weight(1f)) { goMore(MorePage.TEST) }
+                StatCard("تاریخچه اسکن", faNum(sessions.size), Icons.Filled.History, Modifier.weight(1f))
+                StatCard("پارامتر زنده", faNum(pids.size), Icons.Filled.Tune, Modifier.weight(1f))
+                StatCard("کد خطای فعال", completed?.let { faNum(it.result.stored.size) } ?: "—", Icons.Filled.Warning, Modifier.weight(1f))
             }
         }
         (scanState as? ScanUiState.Completed)?.let { st ->
@@ -339,9 +323,7 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
         item {
             Spacer(Modifier.height(10.dp))
             DyHero {
-                Box(Modifier.size(84.dp).clip(CircleShape).background(Color.White).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(50.dp))
-                }
+                Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(112.dp).align(Alignment.CenterHorizontally))
                 Text(p?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرویی انتخاب نشده",
                     style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
                 Text(p?.trimFa ?: "", color = Navy.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -390,15 +372,15 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
             item {
                 SectionTitle("مشخصات فنی")
                 DyCard {
-                    SpecRow("موتور", p.engineCode, ltrValue = true)
+                    SpecRow("موتور", p.engineCode, ltrValue = true, icon = Icons.Filled.Memory)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SpecRow("حجم موتور", "${faNum(p.displacementCc)} سی‌سی")
+                    SpecRow("حجم موتور", "${faNum(p.displacementCc)} سی‌سی", icon = Icons.Filled.Speed)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SpecRow("سوخت", p.fuelFa)
+                    SpecRow("سوخت", p.fuelFa, icon = Icons.Filled.LocalGasStation)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SpecRow("گیربکس", p.transmissionFa)
+                    SpecRow("گیربکس", p.transmissionFa, icon = Icons.Filled.Settings)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SpecRow("سال تولید", "${faNum(p.yearFrom)} تا ${p.yearTo?.let { faNum(it) } ?: "ادامه دارد"}")
+                    SpecRow("سال تولید", "${faNum(p.yearFrom)} تا ${p.yearTo?.let { faNum(it) } ?: "ادامه دارد"}", icon = Icons.Filled.CalendarMonth)
                 }
             }
             // ---------- C. ECU information ----------
@@ -418,6 +400,24 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                     Text("منابع: ${p.sources.joinToString("؛ ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
+            // ---------- VIN (from the latest completed scan; never fabricated) ----------
+            item {
+                val scanState by vm.scanState.collectAsState()
+                val vin = (scanState as? ScanUiState.Completed)?.result?.vin
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                SectionTitle("شناسه خودرو (VIN)")
+                DyCard {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            if (vin != null) LtrText(vin, bold = true) else Text("هنوز خوانده نشده است", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (vin != null) "از آخرین اسکن ECU خوانده شده" else "پس از اولین اسکن موفق اینجا نمایش داده می‌شود", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (vin != null) IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(vin)) }) {
+                            Icon(Icons.Filled.ContentCopy, "کپی VIN", tint = ElectricBlue)
+                        }
+                    }
+                }
+            }
             // ---------- D. Connection status ----------
             item {
                 SectionTitle("وضعیت اتصال")
@@ -428,22 +428,10 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                         Text(stage.fa, fontWeight = FontWeight.Bold, color = stageColor(stage))
                     }
                     Text("اتصال بلوتوث به‌تنهایی به معنی اتصال به ECU نیست؛ هر پنج مرحله باید کامل شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                    OutlinedButton(onClick = { goMore(MorePage.CONNECT) }, modifier = Modifier.padding(top = 8.dp)) { Text("مدیریت اتصال") }
+                    OutlinedButton(onClick = { goMore(MorePage.CONNECT) }, modifier = Modifier.padding(top = 8.dp)) { Text("مشاهده جزئیات اتصال") }
                 }
             }
-            // ---------- E. Diagnostic overview ----------
-            item {
-                SectionTitle("نمای کلی عیب‌یابی")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ShortcutTile("کدهای خطا", "اسکن ECU موتور", Icons.Filled.Warning, Modifier.weight(1f)) { goTab(Tab.SCAN) }
-                    ShortcutTile("داده زنده", "گیج و نمودار", Icons.Filled.ShowChart, Modifier.weight(1f)) { goTab(Tab.LIVE) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
-                    ShortcutTile("سوابق", "جلسه‌های قبلی", Icons.Filled.History, Modifier.weight(1f)) { goMore(MorePage.HISTORY) }
-                    ShortcutTile("پیشرفته", "ماژول‌های خودرو", Icons.Filled.Build, Modifier.weight(1f)) { goMore(MorePage.ENHANCED) }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
+            item { Spacer(Modifier.height(4.dp)) }
         }
     }
 }
@@ -453,84 +441,88 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
 fun ConnectScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () -> Unit) {
     val stage by vm.stage.collectAsState(); val busy by vm.busy.collectAsState()
     val error by vm.error.collectAsState(); val lost by vm.connectionLost.collectAsState()
+    val profile by vm.profile.collectAsState()
     var devices by remember { mutableStateOf<List<PairedDevice>>(emptyList()) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var showAll by remember { mutableStateOf(false) }
     val pulse = rememberInfiniteTransition(label = "pulse")
-    val scale by pulse.animateFloat(0.85f, 1.15f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "scale")
+    val scale by pulse.animateFloat(0.85f, 1.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "scale")
     LaunchedEffect(Unit) { devices = vm.pairedDevices() }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            PageHeader("اتصال آداپتور ELM327", "آداپتور مناسب را انتخاب کنید؛ اتصال خودکار به دستگاه ناشناس انجام نمی‌شود.")
-            DyCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Concentric radar rings (approved connect-screen motif)
-                    Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(92.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.18f), CircleShape))
-                        Box(Modifier.size(70.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.30f), CircleShape))
-                        Box(Modifier.size((54 * scale).dp).clip(CircleShape)
-                            .background(stageColor(stage).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Bluetooth, null, tint = stageColor(stage), modifier = Modifier.size(28.dp))
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(stage.fa, fontWeight = FontWeight.Bold, color = stageColor(stage))
-                        Text("پروتکل و کیفیت اتصال پس از شناسایی ECU نمایش داده می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PageHeader("اتصال بلوتوث", "آداپتور ELM327 را انتخاب کنید؛ اتصال خودکار به دستگاه ناشناس انجام نمی‌شود.")
+            // Approved radar motif: concentric rings + pulsing adapter core
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(188.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(184.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.14f), CircleShape))
+                    Box(Modifier.size(142.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.22f), CircleShape).background(ElectricBlue.copy(alpha = 0.05f)))
+                    Box(Modifier.size(100.dp).clip(CircleShape).border(1.5.dp, ElectricBlue.copy(alpha = 0.32f), CircleShape).background(ElectricBlue.copy(alpha = 0.08f)))
+                    Box(Modifier.size((62 * scale).dp).clip(CircleShape).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Bluetooth, null, tint = ElectricBlue, modifier = Modifier.size(32.dp))
                     }
                 }
-                if (lost != null) Text("اتصال قطع شد: $lost — می‌توانید اتصال مجدد را امتحان کنید.", color = StatusBad, style = MaterialTheme.typography.bodySmall)
-                error?.let { Text(it, color = StatusBad, style = MaterialTheme.typography.bodySmall) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedButton(onClick = { vm.reconnect() }, enabled = !busy) { Text("اتصال مجدد") }
-                    OutlinedButton(onClick = { vm.disconnect() }) { Text("قطع اتصال") }
-                }
             }
-            if (!hasPermission) Button(onClick = requestPermission) { Text("دادن مجوز بلوتوث") }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("آداپتورهای محتمل OBD", fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = { devices = vm.pairedDevices() }) { Text("به‌روزرسانی فهرست") }
+            Text(if (busy) "در حال جستجو و اتصال…" else stage.fa, fontWeight = FontWeight.Bold, color = stageColor(stage),
+                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            profile?.let { Text("${it.manufacturerFa} ${it.modelFa} • ECU: ${it.ecuFamily}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            if (lost != null) Text("اتصال قطع شد: $lost — می‌توانید اتصال مجدد را امتحان کنید.", color = StatusBad, style = MaterialTheme.typography.bodySmall)
+            error?.let { Text(it, color = StatusBad, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                OutlinedButton(onClick = { vm.reconnect() }, enabled = !busy) { Text("اتصال مجدد") }
+                OutlinedButton(onClick = { vm.disconnect() }) { Text("قطع اتصال") }
             }
-            Text("فقط دستگاه‌های جفت‌شده (Paired) نمایش داده می‌شوند. دیاگ‌یار هرگز خودکار به دستگاه ناشناس وصل نمی‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!hasPermission) Button(onClick = requestPermission, modifier = Modifier.padding(top = 6.dp)) { Text("دادن مجوز بلوتوث") }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("دستگاه‌های در دسترس", fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = { devices = vm.pairedDevices() }) { Text("به‌روزرسانی") }
+            }
+            Text("فقط دستگاه‌های جفت‌شده (Paired) نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val likely = devices.filter { it.likelyAdapter }
         val others = devices.filterNot { it.likelyAdapter }
-        items(likely) { d -> DeviceRow(d, chosen == d.address) { chosen = d.address } }
+        items(likely) { d -> DeviceRow(d, chosen == d.address, onClick = { chosen = d.address }, onConnect = { vm.connect(d.address, false) }) }
         if (likely.isEmpty()) item { DyCard { Text("آداپتور محتمل یافت نشد. آداپتور را از تنظیمات بلوتوث گوشی جفت کنید (نام‌هایی مانند OBDII یا ELM327).") } }
         item {
+            Text("دستگاه‌های جفت‌شده", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = showAll, onCheckedChange = { showAll = it })
                 Text("نمایش همه دستگاه‌های جفت‌شده (انتخاب دستی)")
             }
         }
-        if (showAll) items(others) { d -> DeviceRow(d, chosen == d.address) { chosen = d.address } }
+        if (showAll) items(others) { d -> DeviceRow(d, chosen == d.address, onClick = { chosen = d.address }, onConnect = { vm.connect(d.address, false) }) }
         item {
-            Button(enabled = !busy && chosen != null, onClick = { chosen?.let { vm.connect(it, false) } },
-                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-                Text(if (busy) "در حال اتصال و شناسایی ECU…" else "اتصال به آداپتور انتخاب‌شده")
-            }
             OutlinedButton(enabled = !busy, onClick = { vm.connect(null, true) }, modifier = Modifier.fillMaxWidth()) {
                 Text("حالت دمو (بدون خودرو — داده ساختگی)")
             }
-            SectionTitle("راهنمای عیب‌یابی اتصال")
-            DyCard {
-                Text("۱) آداپتور را به سوکت OBD (معمولاً زیر داشبورد سمت راننده) بزنید.\n۲) سوئیچ را روی ON بگذارید.\n۳) بلوتوث گوشی روشن و آداپتور Pair شده باشد.\n۴) اگر ELM پاسخ داد ولی ECU پاسخ نداد، مشکل از خودرو/سوئیچ است نه بلوتوث.\n۵) کلون‌های V2.1 روی خودروهای قدیمی K-Line ممکن است ناپایدار باشند.", style = MaterialTheme.typography.bodySmall)
+            SectionTitle("راهنمای اتصال")
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCEBFF))) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("۱) آداپتور OBDII را به سوکت OBD خودرو متصل کنید.", style = MaterialTheme.typography.bodyMedium)
+                    Text("۲) بلوتوث گوشی را روشن و سوئیچ را روی ON بگذارید.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                    Text("۳) دستگاه را از فهرست بالا انتخاب و «اتصال» را بزنید.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 @Composable
-fun DeviceRow(d: PairedDevice, selected: Boolean, onClick: () -> Unit) {
-    Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.padding(14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
+fun DeviceRow(d: PairedDevice, selected: Boolean, onClick: () -> Unit, onConnect: () -> Unit = onClick) {
+    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) ElectricBlue else MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Bluetooth, null, tint = ElectricBlue, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(d.name, fontWeight = FontWeight.Bold)
                 LtrText(d.address)
                 if (d.likelyAdapter) Text("آداپتور محتمل OBD", style = MaterialTheme.typography.labelSmall, color = StatusGood)
             }
-            if (selected) Icon(Icons.Filled.CheckCircle, null, tint = StatusGood)
+            if (selected) Button(onClick = onConnect, shape = RoundedCornerShape(50)) { Text("اتصال") }
         }
     }
 }
@@ -618,8 +610,28 @@ fun ScanScreen(vm: DiagViewModel) {
     selectedCode?.let { (code, status) ->
         DtcDetailScreen(code, status) { selectedCode = null }; return
     }
+    val profile by vm.profile.collectAsState()
+    var resultTab by remember { mutableStateOf(0) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
+            // Approved mini vehicle/ECU card
+            DyCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFFDCEBFF)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(27.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(profile?.let { "${it.manufacturerFa} ${it.modelFa}" } ?: "خودرو انتخاب نشده", fontWeight = FontWeight.Bold)
+                        Text(profile?.let { "ECU ${it.ecuFamily}" } ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(active = stage == ConnectionStage.SESSION_READY, good = true)
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (stage == ConnectionStage.SESSION_READY) "متصل" else "قطع", color = stageColor(stage), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             SectionTitle("عیب‌یابی ECU موتور")
             DyCard {
                 Text("اسکن کامل: خطاهای ذخیره‌شده، در انتظار و دائمی + VIN و Freeze Frame (در صورت پشتیبانی ECU).", style = MaterialTheme.typography.bodySmall)
@@ -629,9 +641,6 @@ fun ScanScreen(vm: DiagViewModel) {
                     Text(if (state is ScanUiState.Scanning) "در حال اسکن…" else "شروع اسکن ECU")
                 }
                 if (stage != ConnectionStage.SESSION_READY) Text("ابتدا اتصال ECU را کامل کنید (مرحله «جلسه آماده»).", color = StatusBad, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(enabled = state is ScanUiState.Completed && !busy, onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("پاک کردن خطاها (Mode 04)")
-                }
                 clearMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Text("پاک‌کردن خطا علت خرابی را رفع نمی‌کند و Freeze Frame و Readiness را هم پاک می‌کند.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -646,26 +655,34 @@ fun ScanScreen(vm: DiagViewModel) {
                         st.stepFa.contains("VIN") || st.stepFa.contains("Freeze") -> 3
                         else -> 0
                     }
+                    val pct = (idx + 1) * 100 / steps.size
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(progress = { (idx + 1) / steps.size.toFloat() },
-                            modifier = Modifier.size(110.dp), strokeWidth = 9.dp, color = ElectricBlue,
+                        CircularProgressIndicator(progress = { pct / 100f },
+                            modifier = Modifier.size(150.dp), strokeWidth = 11.dp, color = ElectricBlue,
                             trackColor = Color(0xFFDCEBFF))
-                        Icon(Icons.Filled.DirectionsCar, null, tint = ElectricBlue, modifier = Modifier.size(40.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("٪${faNum(pct)}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Navy)
+                            Text("در حال اسکن ECU موتور…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    Text(st.stepFa, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                    Spacer(Modifier.height(6.dp))
+                    Text(st.stepFa, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.height(8.dp))
                     steps.forEachIndexed { i, label ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 if (i < idx) Icons.Filled.CheckCircle else if (i == idx) Icons.Filled.Autorenew else Icons.Filled.RadioButtonUnchecked,
                                 null, tint = if (i < idx) StatusGood else if (i == idx) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.size(21.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                                 color = if (i <= idx) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (i < idx) "انجام شد" else if (i == idx) "در حال اسکن…" else "در انتظار",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (i < idx) StatusGood else if (i == idx) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text("در حال ارتباط با ECU… لطفاً صبر کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
                 }
             }
             is ScanUiState.Failed -> item {
@@ -680,6 +697,32 @@ fun ScanScreen(vm: DiagViewModel) {
             is ScanUiState.Completed -> {
                 val r = st.result
                 item {
+                    // Approved success banner + fault-code title
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFDFF5E9)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, StatusGood.copy(alpha = 0.35f))) {
+                        Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.CheckCircle, null, tint = StatusGood, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("اسکن با موفقیت کامل شد", fontWeight = FontWeight.Bold, color = Color(0xFF0B7A55))
+                        }
+                    }
+                    Text("کدهای خطا", style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+                    val groups = listOf(
+                        Triple("فعال", r.stored, DtcStatus.STORED),
+                        Triple("در انتظار", r.pending, DtcStatus.PENDING),
+                        Triple("دائمی", r.permanent, DtcStatus.PERMANENT)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        groups.forEachIndexed { i, (label, codes, _) ->
+                            val sel = resultTab == i
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(if (sel) ElectricBlue else Color(0xFFEAF3FF))
+                                .clickable { resultTab = i }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                                Text("$label (${faNum(codes.size)})", color = if (sel) Color.White else Navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                item {
                     DyCard {
                         Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text("خوانده نشد") }
                         Text("زمان اسکن: ${java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(r.atMs))}", style = MaterialTheme.typography.bodySmall)
@@ -691,17 +734,23 @@ fun ScanScreen(vm: DiagViewModel) {
                         st.failures.forEach { Text("⚠ $it", color = StatusWarn, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
-                fun group(title: String, codes: List<String>, status: DtcStatus) {
-                    item { SectionTitle("$title (${faNum(codes.size)})") }
-                    if (codes.isEmpty()) item { DyCard { Text("خطایی یافت نشد.") } }
-                    items(codes.mapIndexed { idx, c -> c to idx }, key = { (c, idx) -> "$c-$idx-$status" }) { (code, _) ->
-                        val info = DtcDatabase.lookup(code)
-                        DtcCard(code, info, status) { selectedCode = code to status }
+                // Only the selected fault group is listed (approved segmented tabs)
+                val (tabCodes, tabStatus) = when (resultTab) {
+                    1 -> r.pending to DtcStatus.PENDING
+                    2 -> r.permanent to DtcStatus.PERMANENT
+                    else -> r.stored to DtcStatus.STORED
+                }
+                if (tabCodes.isEmpty()) item { DyCard { Text("در این گروه خطایی یافت نشد.") } }
+                items(tabCodes.mapIndexed { idx, c -> c to idx }, key = { (c, idx) -> "$c-$idx-$tabStatus" }) { (code, _) ->
+                    val info = DtcDatabase.lookup(code)
+                    DtcCard(code, info, tabStatus) { selectedCode = code to tabStatus }
+                }
+                item {
+                    OutlinedButton(enabled = !busy, onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Filled.Warning, null, tint = StatusWarn); Spacer(Modifier.width(8.dp))
+                        Text("پاک کردن کدهای خطا")
                     }
                 }
-                group("خطاهای ذخیره‌شده — Mode 03", r.stored, DtcStatus.STORED)
-                group("در انتظار تأیید — Mode 07", r.pending, DtcStatus.PENDING)
-                group("دائمی — Mode 0A", r.permanent, DtcStatus.PERMANENT)
             }
             ScanUiState.Idle -> item { DyCard { Text("هنوز اسکنی انجام نشده است.") } }
         }
@@ -721,21 +770,20 @@ fun DtcCard(code: String, info: DtcInfo, status: DtcStatus, onClick: () -> Unit)
         DtcSeverity.CRITICAL -> StatusBad; DtcSeverity.HIGH -> StatusBad
         DtcSeverity.MEDIUM -> StatusWarn; DtcSeverity.LOW -> StatusInfo
     }
-    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.padding(16.dp)) {
-            Box(Modifier.width(5.dp).height(56.dp).clip(RoundedCornerShape(3.dp)).background(severityColor))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LtrText(code, bold = true, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(8.dp))
-                    AssistChip(onClick = {}, label = { Text("شدت: ${info.severity.fa}") })
+    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(5.dp).height(64.dp).clip(RoundedCornerShape(3.dp)).background(severityColor))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                LtrText(code, bold = true, color = Navy)
+                Text(info.titleFa, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 2.dp))
+                Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(severityColor.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Text(info.severity.fa, color = severityColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
-                Text(info.titleFa, fontWeight = FontWeight.Bold)
-                Text("وضعیت: ${status.fa} • ${info.relatedSensor}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("علل احتمالی: ${info.causesFa.firstOrNull() ?: "—"} …", style = MaterialTheme.typography.bodySmall)
             }
+            Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -788,7 +836,14 @@ fun LiveScreen(vm: DiagViewModel) {
     val restPids = selected.filterNot { it.pid in listOf(0x0C, 0x0D, 0x05) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            SectionTitle("داشبورد داده زنده")
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("داده‌های زنده", style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.weight(1f))
+                if (isLive) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(StatusBad))
+                    Spacer(Modifier.width(6.dp))
+                    Text("در حال پایش", color = StatusBad, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+            }
             if (demo) AssistChip(onClick = {}, label = { Text("حالت دمو — مقادیر واقعی خودرو نیستند") })
             DyCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -830,7 +885,36 @@ fun LiveScreen(vm: DiagViewModel) {
                 }
             }
         }
-        gridSection(gaugePids, byPidDef, history, chartMode, unavailable)?.let { item { it() } }
+        // Approved layout: one dominant RPM gauge, then live chart, then the grid
+        val rpmDef = gaugePids.firstOrNull { it.pid == 0x0C } ?: gaugePids.firstOrNull()
+        if (rpmDef != null) item {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Box(Modifier.padding(14.dp)) {
+                    if (chartMode) TrendChart(history[rpmDef.pid] ?: emptyList(), ElectricBlue, Modifier.fillMaxWidth().height(140.dp))
+                    else CockpitGauge(rpmDef.nameFa, byPidDef[rpmDef.pid]?.value, rpmDef.unit, rpmDef.min, rpmDef.max, ElectricBlue,
+                        redlineFrom = if (rpmDef.pid == 0x0C) 5500.0 else null)
+                }
+            }
+        }
+        if (rpmDef != null && (history[rpmDef.pid]?.size ?: 0) > 1 && !chartMode) item {
+            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("نمودار زنده", fontWeight = FontWeight.Bold)
+                    TrendChart(history[rpmDef.pid] ?: emptyList(), ElectricBlue, Modifier.fillMaxWidth().height(110.dp).padding(top = 8.dp))
+                }
+            }
+        }
+        val secondaryGauges = gaugePids.filterNot { it.pid == rpmDef?.pid }
+        if (secondaryGauges.isNotEmpty()) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                secondaryGauges.take(2).forEach { def ->
+                    SensorCard(def, byPidDef[def.pid]?.value, history[def.pid], chartMode, def.pid in unavailable, Modifier.weight(1f))
+                }
+                if (secondaryGauges.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
         items(restPids.chunked(2)) { rowPids ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 rowPids.forEach { def ->
@@ -1014,25 +1098,71 @@ fun AboutScreen() {
 fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () -> Unit, dark: Boolean, setDark: (Boolean) -> Unit, page: MorePage, setPage: (MorePage) -> Unit) {
     BackHandler(enabled = page != MorePage.MENU) { setPage(MorePage.MENU) }
     when (page) {
-        MorePage.MENU -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { SectionTitle("بیشتر") }
-            listOf(
-                Triple("اتصال آداپتور", "جفت‌سازی، انتخاب و مدیریت اتصال ELM327", MorePage.CONNECT),
-                Triple("تست آداپتور", "سازگاری ELM327 و هشدار کلون", MorePage.TEST),
-                Triple("گزارش سلامت", "خلاصه آخرین اسکن و خروجی PDF", MorePage.REPORT),
-                Triple("عیب‌یابی پیشرفته", "وضعیت ماژول‌های اختصاصی هر خودرو", MorePage.ENHANCED),
-                Triple("سوابق", "جلسه‌ها و ضبط‌های قبلی", MorePage.HISTORY),
-                Triple("لاگ پیشرفته", "فرمان‌های خام ELM327 (فنی)", MorePage.DEBUG),
-                Triple("گزارش خطا و عیب‌یابی", "کرش‌ها، لاگ عملیات، کپی و اشتراک گزارش", MorePage.DIAGNOSTICS),
-                Triple("راهنما و آموزش", "اتصال، اسکن، معنی کدها و نکات مهم", MorePage.HELP),
-                Triple("درباره دیاگ‌یار", "نسخه، قابلیت‌ها و محدودیت‌های فنی", MorePage.ABOUT),
-                Triple("تنظیمات", "تم، دمو و فاصله نمونه‌برداری", MorePage.SETTINGS),
-            ).forEach { (t, s, target) ->
+        MorePage.MENU -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Spacer(Modifier.height(10.dp))
+                Text("تنظیمات و بیشتر", style = MaterialTheme.typography.headlineMedium, color = Navy)
+                // App identity card (approved)
+                Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(54.dp).clip(CircleShape).background(ElectricBlue), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.DirectionsCar, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
+                            Text("نسخه ۱٫۲٫۳", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            val groups = listOf(
+                "اتصال" to listOf(
+                    Triple("مدیریت اتصال", "جفت‌سازی و انتخاب آداپتور ELM327", MorePage.CONNECT),
+                    Triple("تست آداپتور", "سازگاری ELM327 و هشدار کلون", MorePage.TEST)
+                ),
+                "تشخیص و گزارش" to listOf(
+                    Triple("تاریخچه عیب‌یابی", "جلسه‌ها و ضبط‌های قبلی", MorePage.HISTORY),
+                    Triple("گزارش‌های PDF", "خلاصه آخرین اسکن و خروجی PDF", MorePage.REPORT),
+                    Triple("گزارش خطا و عیب‌یابی", "کرش‌ها و لاگ عملیات", MorePage.DIAGNOSTICS),
+                    Triple("عیب‌یابی پیشرفته", "وضعیت ماژول‌های خودرو", MorePage.ENHANCED)
+                ),
+                "عمومی" to listOf(
+                    Triple("تنظیمات", "تم، دمو و فاصله نمونه‌برداری", MorePage.SETTINGS),
+                    Triple("راهنما و آموزش‌ها", "اتصال، اسکن و معنی کدها", MorePage.HELP),
+                    Triple("درباره دیاگ‌یار", "نسخه و محدودیت‌های فنی", MorePage.ABOUT),
+                    Triple("لاگ پیشرفته", "فرمان‌های خام ELM327 (فنی)", MorePage.DEBUG)
+                )
+            )
+            val icons = mapOf(
+                MorePage.CONNECT to Icons.Filled.Bluetooth, MorePage.TEST to Icons.Filled.Speed,
+                MorePage.HISTORY to Icons.Filled.History, MorePage.REPORT to Icons.Filled.Assessment,
+                MorePage.DIAGNOSTICS to Icons.Filled.BugReport, MorePage.ENHANCED to Icons.Filled.Build,
+                MorePage.SETTINGS to Icons.Filled.Settings, MorePage.HELP to Icons.Filled.MenuBook,
+                MorePage.ABOUT to Icons.Filled.Info, MorePage.DEBUG to Icons.Filled.Terminal
+            )
+            groups.forEach { (groupTitle, rows) ->
+                item { SectionTitle(groupTitle) }
                 item {
-                    DyCard(Modifier.clickable { setPage(target) }) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column { Text(t, fontWeight = FontWeight.Bold); Text(s, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Icon(Icons.Filled.ChevronLeft, null)
+                    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                        Column {
+                            rows.forEachIndexed { i, (t, sub, target) ->
+                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                                Row(Modifier.fillMaxWidth().clickable { setPage(target) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ElectricBlue), contentAlignment = Alignment.Center) {
+                                        Icon(icons[target] ?: Icons.Filled.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t, fontWeight = FontWeight.Bold)
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
