@@ -217,9 +217,9 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val stored = readMode(0x03, "خواندن خطاهای ذخیره‌شده (Mode 03)")
-                if (!isActive) return@launch
+                if (!isActive) return@safeLaunch
                 val pending = readMode(0x07, "خواندن خطاهای در انتظار (Mode 07)")
-                if (!isActive) return@launch
+                if (!isActive) return@safeLaunch
                 val permanent = readMode(0x0A, "خواندن خطاهای دائمی (Mode 0A)")
                 _scanState.value = ScanUiState.Scanning("خواندن VIN و Freeze Frame")
                 val vin = runCatching { eng.readVin() }.getOrNull()
@@ -228,7 +228,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                 if (failures.size == 3) {
                     // Every DTC mode failed: this must never look like a clean scan.
                     _scanState.value = ScanUiState.Failed("اسکن انجام نشد:\n" + failures.joinToString("\n"))
-                    return@launch
+                    return@safeLaunch
                 }
                 val result = ScanResult(stored, pending, permanent, vin, ff, System.currentTimeMillis())
                 _scanState.value = ScanUiState.Completed(result, failures.toList(), noDataModes.toList())
