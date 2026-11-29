@@ -45,7 +45,9 @@ jobs:
       - name: Build debug APK (comparison)
         run: gradle :app:assembleDebug --stacktrace
       - name: Build SIGNED release APK
-        run: gradle :app:clean :app:assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          gradle clean :app:assembleRelease --stacktrace 2>&1 | tee /tmp/release.log
       - name: Verify release APK signature and package
         run: |
           APK=$(ls app/build/outputs/apk/release/*release*.apk | head -n 1)
@@ -70,7 +72,8 @@ jobs:
       - name: Report build failure as annotations
         if: failure()
         run: |
-          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED" /tmp/test.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
+          grep -aE "e: |error:|FAILURE|What went wrong|Could not|Unresolved reference|FAILED|signing|keystore|Keystore" /tmp/test.log /tmp/release.log 2>/dev/null | head -n 30 | while IFS= read -r l; do echo "::error::CI-FAIL: $l"; done
+          awk '/What went wrong/{f=1} f&&c<18{print; c++}' /tmp/release.log 2>/dev/null | while IFS= read -r l; do echo "::warning::CI-WHY: $l"; done
           grep -a -h -B1 -A1 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -n 20 | while IFS= read -r l; do echo "::error::TEST-FAIL: $l"; done
           { echo "Automated CI failure report for commit $GITHUB_SHA"; echo '```'; tail -n 80 /tmp/test.log 2>/dev/null; echo '```'; } > /tmp/report.md
           gh issue create --repo "$GITHUB_REPOSITORY" --title "CI failure: $GITHUB_SHA" --body-file /tmp/report.md || true
