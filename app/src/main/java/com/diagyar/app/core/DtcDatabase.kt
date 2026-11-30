@@ -98,7 +98,11 @@ object DtcDatabase {
      */
     fun normalizeCode(raw: String?): String? {
         if (raw == null) return null
-        val cleaned = raw.trim().uppercase().replace(Regex("[\\s.\\-_·]"), "")
+        val cleaned = raw.trim().uppercase().map { c ->
+            when (c) { in '۰'..'۹' -> ('0'.code + c.code - '۰'.code).toChar()
+                in '٠'..'٩' -> ('0'.code + c.code - '٠'.code).toChar()
+                else -> c }
+        }.joinToString("").replace(Regex("[\\s.\\-_·]"), "")
         return cleaned.takeIf { CODE_PATTERN.matches(it) }
     }
 
@@ -112,7 +116,7 @@ object DtcDatabase {
         // is preserved verbatim for display and history.
         return DtcInfo(
             code, "بدون توضیح تأییدشده",
-            "توضیح تأییدشده این کد در پایگاه فعلی موجود نیست.",
+            "توضیح معتبر این کد در پایگاه اطلاعاتی برنامه موجود نیست.",
             listOf("علت تأییدشده‌ای در پایگاه فعلی ثبت نشده است"),
             listOf("کد را بررسی و یادداشت کنید و به مستندات همان ECU مراجعه کنید"),
             DtcSeverity.LOW, "—"

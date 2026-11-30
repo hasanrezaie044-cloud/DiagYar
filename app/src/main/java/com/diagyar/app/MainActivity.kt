@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -56,6 +57,11 @@ class MainActivity : ComponentActivity() {
             val dark by vm.settings.darkTheme.collectAsState(initial = false)
             DiagYarTheme(dark = dark) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    var showStartup by rememberSaveable { mutableStateOf(true) }
+                    if (showStartup) {
+                        BackHandler { }
+                        StartupScreen { showStartup = false }
+                    } else {
                     var currentTab by remember { mutableStateOf(Tab.HOME) }
                     var morePage by remember { mutableStateOf(MorePage.MENU) }
                     var showExitDialog by remember { mutableStateOf(false) }
@@ -111,6 +117,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    } // startup gate
                 }
             }
         }

@@ -187,7 +187,7 @@ class DtcDatabaseTest {
 
     @Test fun unknownCodeGetsHonestFallbackAndKeepsOriginal() {
         val info = DtcDatabase.lookup("P0999") // well-formed but not in DB
-        assertEquals("توضیح تأییدشده این کد در پایگاه فعلی موجود نیست.", info.descriptionFa)
+        assertEquals("توضیح معتبر این کد در پایگاه اطلاعاتی برنامه موجود نیست.", info.descriptionFa)
         assertEquals("P0999", info.code)
         assertEquals(DtcSeverity.LOW, info.severity) // presence alone is not an emergency
     }
@@ -195,7 +195,7 @@ class DtcDatabaseTest {
     @Test fun malformedCodeIsNotSilentlyRepaired() {
         val info = DtcDatabase.lookup("P104")
         assertEquals("P104", info.code) // original preserved verbatim
-        assertEquals("توضیح تأییدشده این کد در پایگاه فعلی موجود نیست.", info.descriptionFa)
+        assertEquals("توضیح معتبر این کد در پایگاه اطلاعاتی برنامه موجود نیست.", info.descriptionFa)
         assertFalse(DtcDatabase.isWellFormed("P104"))
         assertTrue(DtcDatabase.isWellFormed("P0104"))
     }

@@ -164,22 +164,62 @@ class Elm327Engine(private val transport: ElmTransport) {
         runCatching { transport.close() }
         _stage.value = ConnectionStage.BT_DISCONNECTED
         supportedPids = emptySet()
+        sessionVin = null
         return runCatching { connectAndInit() }.getOrDefault(false)
     }
 
-    /**
-     * Mode 09 PID 02 VIN. Cheap capability check first (09 00 bitmask):
-     * only a definitive "PID 02 unsupported" skips the request — an
-     * inconclusive 09 00 (timeout/NO DATA/clone quirk) still tries 09 02.
-     * Never throws; null means the ECU did not provide a usable VIN and
-     * must never invalidate the rest of a scan.
-     */
-    suspend fun readVin(): String? {
-        val support = runCatching { send("0900", 5000) }.getOrDefault("")
-        if (ElmParser.mode09PidSupported(support, 0x02) == false) return null
-        val resp = runCatching { send("0902", 8000) }.getOrDefault("")
-        return ElmParser.parseVin(resp)
+    sealed class VinResult(val fa: String) {
+        data class Detected(val vin: String) : VinResult("VIN از ECU خوانده شد")
+        data object Unsupported : VinResult("ECU پشتیبانی از خواندن VIN را گزارش نکرده است.")
+        data object NoResponse : VinResult("ECU برای VIN پاسخی نداد؛ پشتیبانی نامشخص است.")
+        data object Incomplete : VinResult("پاسخ VIN ناقص بود؛ اتصال و آداپتور را بررسی کنید.")
+        data object Invalid : VinResult("پاسخ VIN معتبر یا قابل تفسیر نبود.")
+        data object Timeout : VinResult("زمان انتظار برای پاسخ VIN تمام شد.")
+        data object AdapterFailure : VinResult("خطای ارتباط با آداپتور هنگام خواندن VIN.")
     }
+    private var sessionVin: String? = null
+
+    /** Request VIN first: some ECUs/clones give unreliable 0900 capability masks.
+     * Retry only incomplete prompt-terminated responses (never a timeout: a late
+     * prompt could otherwise be mistaken for the next command's answer). */
+    suspend fun readVinResult(): VinResult {
+        sessionVin?.let { return VinResult.Detected(it) }
+        repeat(2) { attempt ->
+            val raw = try { send("0902", 8000) }
+            catch (e: CancellationException) { throw e }
+            catch (e: IOException) {
+                return if (e.message?.contains("timeout", true) == true || e.message?.contains("No ELM prompt", true) == true) {
+                    // An eventual late prompt would desynchronize subsequent commands.
+                    disconnect()
+                    VinResult.Timeout
+                } else VinResult.AdapterFailure
+            } catch (e: Exception) { return VinResult.AdapterFailure }
+            val vin = ElmParser.parseVin(raw)
+            if (vin != null) { sessionVin = vin; return VinResult.Detected(vin) }
+            val upper = raw.uppercase()
+            val compact = upper.replace(Regex("\\s+"), "")
+            if (compact.contains("7F0911") || compact.contains("7F0912") || compact.contains("7F0931")) return VinResult.Unsupported
+            if (upper.contains("NO DATA") || upper.isBlank() || upper.trim() == ">") {
+                val support = try { send("0900", 5000) }
+                catch (e: CancellationException) { throw e }
+                catch (e: IOException) {
+                    if (e.message?.contains("timeout", true) == true || e.message?.contains("No ELM prompt", true) == true) {
+                        disconnect(); return VinResult.Timeout
+                    }
+                    return VinResult.AdapterFailure
+                }
+                catch (e: Exception) { return VinResult.AdapterFailure }
+                return if (ElmParser.mode09PidSupported(support, 0x02) == false) VinResult.Unsupported else VinResult.NoResponse
+            }
+            if (ElmParser.isError(raw) != null) return VinResult.AdapterFailure
+            val hexBytes = Regex("(?i)[0-9a-f]{2}").findAll(upper).count()
+            val incomplete = hexBytes < 20 || (Regex("(?i)(?:^|[\\r\\n])\\s*[0-9]+\\s*:").containsMatchIn(raw) && hexBytes < 24)
+            if (incomplete && attempt == 0) return@repeat
+            return if (incomplete) VinResult.Incomplete else VinResult.Invalid
+        }
+        return VinResult.Incomplete
+    }
+    suspend fun readVin(): String? = (readVinResult() as? VinResult.Detected)?.vin
 
     /** Every step (send, parse, formula) is guarded per PID: one bad frame cannot abort the scan. */
     suspend fun readFreezeFrame(): Map<String, Double> {
@@ -233,7 +273,7 @@ class Elm327Engine(private val transport: ElmTransport) {
         )
     }
 
-    fun disconnect() { transport.close(); _stage.value = ConnectionStage.BT_DISCONNECTED }
+    fun disconnect() { sessionVin = null; transport.close(); _stage.value = ConnectionStage.BT_DISCONNECTED }
 }
 
 @SuppressLint("MissingPermission")

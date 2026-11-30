@@ -87,7 +87,7 @@ object ElmParser {
             if (b1 == 0 && b2 == 0) { i += 2; continue }
             val family = families[(b1 shr 6) and 0x3]
             val d1 = (b1 shr 4) and 0x3
-            val code = "%c%d%X%02X".format(family, d1, b1 and 0xF, b2)
+            val code = "%c%d%X%02X".format(java.util.Locale.US, family, d1, b1 and 0xF, b2)
             codes.add(code)
             i += 2
         }
@@ -181,6 +181,8 @@ object ElmParser {
     fun parseVin(raw: String): String? {
         if (raw.isBlank()) return null
         if (raw.uppercase().contains("NO DATA")) return null
+        val iso = VinIsoTp.parse(raw)
+        if (iso.recognized) return iso.vin
         val lines = cleanLines(raw)
         // Numbered-frame integrity: when the adapter numbers frames they
         // must be exactly 0..n-1, each once; a gap or duplicate means a
@@ -226,6 +228,11 @@ object ElmParser {
         // repeats "49 02 <sequence>" followed by a slice of the VIN.
         val segments = segmentsInOrder.filter { it.size >= 2 && it[0] == 0x49 && it[1] == 0x02 }
             .map { it.drop(2) }
+        if (segments.size > 1 && segments.all { it.size < 18 }) {
+            // Legacy repeated messages have a 1-based sequence; never join gaps/duplicates.
+            val sequences = segments.mapNotNull { it.firstOrNull() }
+            if (sequences != (1..segments.size).toList()) return null
+        }
         if (segments.isNotEmpty()) {
             // Two different ECUs answering with two different complete
             // VINs is a conflict: trust neither.

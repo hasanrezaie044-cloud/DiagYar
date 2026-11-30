@@ -64,12 +64,13 @@ class ElmEngineSimulationTest {
             sent += cmd
             when {
                 cmd == "0900" -> "49 00 80 00 00 00\r>" // bitmask: PID 02 NOT supported
-                cmd == "0902" -> "49 02 01 31 44 34 47 50 30 30 52 35 35 42 31 32 33 34 35 36\r>"
+                cmd == "0902" -> "NO DATA\r>"
                 else -> healthyEcu(cmd)
             }
         }))
         assertNull(engine.readVin())
-        assertFalse("0902 must be skipped after a definitive 0900 'unsupported'", sent.contains("0902"))
+        assertTrue("VIN request is attempted even when capability reporting is unreliable", sent.contains("0902"))
+        assertTrue(engine.readVinResult() is Elm327Engine.VinResult.Unsupported)
         // A missing VIN never invalidates the diagnostic scan itself.
         assertTrue(engine.readDtcs(0x03) is Elm327Engine.DtcReadResult.Codes)
         engine.disconnect()

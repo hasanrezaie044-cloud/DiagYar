@@ -449,7 +449,7 @@ fun HomeScreen(vm: DiagViewModel, go: (Tab) -> Unit, goConnect: () -> Unit, goMo
                         Text(s2.vehicleLabel, fontWeight = FontWeight.Bold)
                         AssistChip(onClick = {}, label = { Text(if (s2.isDemo) "دمو" else "واقعی") })
                     }
-                    Text("خطاها: ${s2.storedDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DtcCodeLinks("خطاهای ذخیره‌شده", s2.storedDtcs, DtcStatus.HISTORY)
                 }
             }
             item { Spacer(Modifier.height(10.dp)) }
@@ -648,8 +648,8 @@ fun VehicleScreen(vm: DiagViewModel, goTab: (Tab) -> Unit = {}, goMore: (MorePag
                                     Text("واردشده به‌صورت دستی — از ECU خوانده نشده است", style = MaterialTheme.typography.labelSmall, color = StatusWarn)
                                 }
                                 scanCompleted -> {
-                                    Text("ECU شماره شاسی (VIN) را ارائه نکرد", fontWeight = FontWeight.Bold)
-                                    Text("برخی ECUها VIN را نمی‌خوانند؛ اسکن شما معتبر است. در صورت تمایل VIN را دستی وارد کنید.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text((scanState as? ScanUiState.Completed)?.result?.vinStatusFa ?: "VIN هنوز خوانده نشده است", fontWeight = FontWeight.Bold)
+                                    Text("در صورت تمایل VIN را دستی وارد کنید؛ نتیجه خواندن VIN از نتیجه عیب‌یابی جداست.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 else -> {
                                     Text("هنوز از ECU خوانده نشده است", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -981,7 +981,7 @@ fun ScanScreen(vm: DiagViewModel) {
                         Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, null, tint = StatusGood, modifier = Modifier.size(26.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text("اسکن با موفقیت کامل شد", fontWeight = FontWeight.Bold, color = Color(0xFF0B7A55))
+                            Text(if (st.failures.isEmpty() && st.noDataModes.isEmpty()) "اسکن کامل شد" else "اسکن با نتایج ناقص", fontWeight = FontWeight.Bold, color = if (st.failures.isEmpty() && st.noDataModes.isEmpty()) Color(0xFF0B7A55) else StatusWarn)
                         }
                     }
                     Text("کدهای خطا", style = MaterialTheme.typography.headlineSmall, color = Navy, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
@@ -1002,7 +1002,7 @@ fun ScanScreen(vm: DiagViewModel) {
                 }
                 item {
                     DyCard {
-                        Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text("ECU ارائه نکرد") }
+                        Row { Text("VIN: "); if (r.vin != null) LtrText(r.vin) else Text(r.vinStatusFa) }
                         Text("زمان اسکن: ${JalaliDate.formatDateTime(r.atMs)}", style = MaterialTheme.typography.bodySmall)
                         if (r.freezeFrame.isNotEmpty()) {
                             Text("Freeze Frame (لحظه ثبت خطا):", fontWeight = FontWeight.Bold)
@@ -1018,7 +1018,7 @@ fun ScanScreen(vm: DiagViewModel) {
                     2 -> r.permanent to DtcStatus.PERMANENT
                     else -> r.stored to DtcStatus.STORED
                 }
-                if (tabCodes.isEmpty()) item { DyCard { Text("در این گروه خطایی یافت نشد.") } }
+                if (tabCodes.isEmpty()) item { DyCard { Text(if (st.failures.isNotEmpty() || st.noDataModes.isNotEmpty()) "در این گروه کدی نمایش داده نشد؛ وضعیت پاسخ ECU را در بالا بررسی کنید." else "در این گروه خطایی یافت نشد.") } }
                 items(tabCodes.mapIndexed { idx, c -> c to idx }, key = { (c, idx) -> "$c-$idx-$tabStatus" }) { (code, _) ->
                     val info = DtcDatabase.lookup(code)
                     DtcCard(code, info, tabStatus) { selectedCode = code to tabStatus }
@@ -1060,7 +1060,7 @@ fun DtcCard(code: String, info: DtcInfo, status: DtcStatus, onClick: () -> Unit)
                 LtrText(code, bold = true, color = Navy)
                 Text(info.titleFa, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 2.dp))
                 Box(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(severityColor.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                    Text(info.severity.fa, color = severityColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(if (DtcDatabase.hasPersian(code)) info.severity.fa else "شدت نامشخص", color = severityColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
             Icon(Icons.Filled.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1070,47 +1070,59 @@ fun DtcCard(code: String, info: DtcInfo, status: DtcStatus, onClick: () -> Unit)
 @Composable
 fun DtcDetailScreen(code: String, status: DtcStatus, onBack: () -> Unit) {
     val info = remember(code) { DtcDatabase.lookup(code) }
-    val refTitle = remember(code) { if (DtcDatabase.hasPersian(code)) null else DtcReference.titleFor(code) }
+    val verified = remember(code) { DtcDatabase.hasPersian(code) }
+    val guide = remember(code) { DtcGuidanceDatabase.lookup(code) }
+    val refTitle = remember(code) { if (verified) null else DtcReference.titleFor(code) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            OutlinedButton(onClick = onBack) { Text("بازگشت به فهرست") }
-            Spacer(Modifier.height(8.dp))
-            LtrText(info.code, bold = true, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = onBack) { Text("بازگشت") }
+            LtrText(DtcDatabase.normalizeCode(code) ?: code, bold = true, color = MaterialTheme.colorScheme.primary)
             Text(info.titleFa, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("وضعیت: ${status.fa}" + if (verified) " • شدت: ${info.severity.fa}" else " • شدت نامشخص", style = MaterialTheme.typography.bodySmall)
         }
         item { DyCard { Text("معنی کد", fontWeight = FontWeight.Bold); Text(info.descriptionFa) } }
-        if (refTitle != null) {
-            item {
-                DyCard {
-                    Text("عنوان مرجع انگلیسی (OBDex)", fontWeight = FontWeight.Bold)
-                    LtrText(refTitle)
-                    Text("برای این کد ترجمه فارسی تأییدشده موجود نیست؛ عنوان بالا فقط عنوان مرجع انگلیسی (OBDex، CC0) است و جایگزین توضیح تأییدشده نیست.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        if (refTitle != null) item { DyCard {
+            Text("عنوان مرجع انگلیسی (OBDex؛ فقط مرجع)", fontWeight = FontWeight.Bold)
+            LtrText(refTitle)
+            Text("این عنوان جایگزین توضیح فارسی معتبر نیست؛ برای کد اختصاصی به اطلاعات سازنده و ECU مراجعه کنید.", style = MaterialTheme.typography.labelSmall)
+        } }
+        if (!DtcDatabase.isWellFormed(code)) item { DyCard { Text("قالب کد استاندارد نیست؛ کد اصلی را بررسی کنید.", color = StatusWarn) } }
+        if (!verified && DtcDatabase.normalizeCode(code)?.getOrNull(1) == '1') item { DyCard { Text("این کد ممکن است اختصاصی سازنده باشد؛ تعریف دقیق را با خودرو و ECU مربوطه بررسی کنید.", style = MaterialTheme.typography.bodySmall) } }
+        if (guide != null) {
+            item { DyCard { Text("وظیفه قطعه", fontWeight = FontWeight.Bold); Text(guide.function) } }
+            item { DyCard { Text("علائم احتمالی", fontWeight = FontWeight.Bold); guide.symptoms.forEach { Text("• $it") } } }
+            item { DyCard { Text("علت‌های احتمالی — تشخیص قطعی نیست", fontWeight = FontWeight.Bold); guide.causes.forEach { Text("• $it") } } }
+            item { DyCard { Text("روش بررسی", fontWeight = FontWeight.Bold); guide.checks.forEachIndexed { i, step -> Text("${faNum(i + 1)}. $step") } } }
+            item { DyCard { Text("راهکار تعمیر پس از تشخیص", fontWeight = FontWeight.Bold); guide.repairs.forEach { Text("• $it") } } }
+            item { DyCard { Text("آیا رانندگی مجاز است؟", fontWeight = FontWeight.Bold); Text(guide.driving) } }
+            item { DyCard { Text("هشدار تخصصی", fontWeight = FontWeight.Bold); Text(guide.warning); Text("منبع: ${guide.source}", style = MaterialTheme.typography.labelSmall) } }
+        } else if (verified) {
+            item { DyCard { Text("علت‌های احتمالی — تشخیص قطعی نیست", fontWeight = FontWeight.Bold); info.causesFa.forEach { Text("• $it") } } }
+            item { DyCard { Text("بررسی اولیه", fontWeight = FontWeight.Bold); info.stepsFa.forEach { Text("• $it") } } }
+            item { DyCard { Text("اطلاعات تکمیلی و شرایط رانندگی برای این کد هنوز بررسی نشده است؛ با متخصص مشورت کنید.", style = MaterialTheme.typography.bodySmall) } }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** Individual historical codes remain individually actionable; original records are not rewritten. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun DtcCodeLinks(label: String, csv: String, status: DtcStatus) {
+    var selected by remember { mutableStateOf<String?>(null) }
+    val codes = remember(csv) { csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct() }
+    Column {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        if (codes.isEmpty()) Text("ندارد", style = MaterialTheme.typography.bodySmall)
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            codes.forEach { code -> TextButton(onClick = { selected = code }) { LtrText(DtcDatabase.normalizeCode(code) ?: code, bold = true, color = ElectricBlue) } }
+        }
+    }
+    selected?.let { code ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selected = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxWidth().fillMaxHeight(.9f).padding(12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.background) {
+                DtcDetailScreen(code, status) { selected = null }
             }
-        }
-        if (!DtcDatabase.isWellFormed(code)) {
-            item { DyCard { Text("این کد با قالب استاندارد کد خطا مطابقت ندارد؛ لطفاً کد نمایش‌داده‌شده را بررسی کنید.", color = StatusWarn, style = MaterialTheme.typography.bodySmall) } }
-        }
-        item {
-            DyCard {
-                Text("شدت: ${info.severity.fa} • وضعیت: ${status.fa}")
-                Text("سنسور/داده مرتبط: ${info.relatedSensor}")
-            }
-        }
-        item {
-            SectionTitle("علل احتمالی — تشخیص قطعی نیست")
-            DyCard { info.causesFa.take(2).forEach { Text("• $it") } }
-        }
-        item {
-            SectionTitle("بررسی اولیه")
-            DyCard { info.stepsFa.take(1).forEach { Text(it) } }
-        }
-        item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Text("توجه: علت قطعی فقط با تست قطعه، مولتی‌متر و نقشه سیم‌کشی همان ECU مشخص می‌شود؛ این فهرست راهنمای بازرسی است، نه تشخیص نهایی.",
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -1300,7 +1312,7 @@ fun CrashDiagnosticsScreen() {
         crashText = CrashLogger.lastCrashText()
         logText = CrashLogger.recentLogText()
     }
-    fun fullReport(): String = CrashLogger.buildFullReport("1.3.1 (14)")
+    fun fullReport(): String = CrashLogger.buildFullReport("1.4.0 (15)")
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle("گزارش خطا و عیب‌یابی")
@@ -1386,7 +1398,7 @@ fun AboutScreen() {
             DyCard {
                 Text("DiagYar — دیاگ‌یار", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("سامانه عیب‌یابی خودروهای داخلی ایران (تارا، دنا، سمند، پژو پارس، سورن) با آداپتور Bluetooth ELM327.")
-                Text("نسخه برنامه: ۱٫۳٫۱ (۱۴)", style = MaterialTheme.typography.bodySmall)
+                Text("نسخه برنامه: ۱٫۴٫۰ (۱۵)", style = MaterialTheme.typography.bodySmall)
                 Text("پکیج: com.diagyar.app", style = MaterialTheme.typography.bodySmall)
             }
             DyCard {
@@ -1422,7 +1434,7 @@ fun MoreScreen(vm: DiagViewModel, hasPermission: Boolean, requestPermission: () 
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Text("دیاگ‌یار", style = MaterialTheme.typography.titleLarge, color = Navy)
-                            Text("نسخه ۱٫۳٫۱", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("نسخه ۱٫۴٫۰", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1542,9 +1554,9 @@ fun ReportScreen(vm: DiagViewModel) {
                     Text(s.vehicleLabel, fontWeight = FontWeight.Bold)
                     Row { Text("VIN: "); if (s.vin != null) LtrText(s.vin) else Text("خوانده نشد") }
                     Text("آداپتور: ${s.adapterName} • پروتکل: ${s.protocol}")
-                    Text("ذخیره‌شده: ${s.storedDtcs.ifBlank { "ندارد" }}")
-                    Text("در انتظار: ${s.pendingDtcs.ifBlank { "ندارد" }}")
-                    Text("دائمی: ${s.permanentDtcs.ifBlank { "ندارد" }}")
+                    DtcCodeLinks("ذخیره‌شده", s.storedDtcs, DtcStatus.STORED)
+                    DtcCodeLinks("در انتظار", s.pendingDtcs, DtcStatus.PENDING)
+                    DtcCodeLinks("دائمی", s.permanentDtcs, DtcStatus.PERMANENT)
                     if (s.isDemo) Text("جلسه دمو (داده ساختگی)", color = StatusBad)
                     Text("بررسی‌نشده با ELM327 استاندارد: ABS، ایربگ، BCM، گیربکس.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = {
@@ -1569,7 +1581,7 @@ fun HistoryScreen(vm: DiagViewModel) {
             DyCard {
                 Text(s.vehicleLabel, fontWeight = FontWeight.Bold)
                 Text(JalaliDate.formatDateTime(s.startedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("خطاها: ${s.storedDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
+                DtcCodeLinks("خطاهای ذخیره‌شده", s.storedDtcs, DtcStatus.HISTORY)
                 Text(if (s.isDemo) "جلسه دمو" else "جلسه واقعی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1851,7 +1863,7 @@ fun WorkbookScreen(vm: DiagViewModel, vehicleId: String, onBack: () -> Unit) {
                     val info = DtcDatabase.lookup(f.code)
                     DyCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            LtrText(f.code, bold = true, color = Navy)
+                            DtcCodeLinks("کد خطا", f.code, when (f.category) { "PENDING" -> DtcStatus.PENDING; "PERMANENT" -> DtcStatus.PERMANENT; else -> DtcStatus.HISTORY })
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.clip(RoundedCornerShape(50)).background(faultStatusColor(st).copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                                 Text(st.fa, color = faultStatusColor(st), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -1894,8 +1906,9 @@ fun WorkbookScreen(vm: DiagViewModel, vehicleId: String, onBack: () -> Unit) {
                             if (s.isDemo) Text(" (دمو)", color = StatusBad, style = MaterialTheme.typography.labelSmall)
                         }
                         Text(JalaliDate.formatDateTime(s.startedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("ذخیره‌شده: ${s.storedDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
-                        Text("در انتظار: ${s.pendingDtcs.ifBlank { "ندارد" }} • دائمی: ${s.permanentDtcs.ifBlank { "ندارد" }}", style = MaterialTheme.typography.bodySmall)
+                        DtcCodeLinks("ذخیره‌شده", s.storedDtcs, DtcStatus.STORED)
+                        DtcCodeLinks("در انتظار", s.pendingDtcs, DtcStatus.PENDING)
+                        DtcCodeLinks("دائمی", s.permanentDtcs, DtcStatus.PERMANENT)
                     }
                 }
             }

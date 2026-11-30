@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.*
 data class LivePoint(val pid: PidDefinition, val value: Double)
 data class ScanResult(
     val stored: List<String>, val pending: List<String>, val permanent: List<String>,
-    val vin: String?, val freezeFrame: Map<String, Double>, val atMs: Long
+    val vin: String?, val freezeFrame: Map<String, Double>, val atMs: Long,
+    val vinStatusFa: String = "وضعیت خواندن VIN نامشخص است."
 )
 
 /** Every scan outcome is explicit: failure is never disguised as "no faults". */
@@ -278,7 +279,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Apply one successful scan's codes to the vehicle workbook. */
     private suspend fun reconcileFaults(
-        vehicleId: String, stored: List<String>, pending: List<String>, permanent: List<String>
+        vehicleId: String, stored: List<String>, pending: List<String>, permanent: List<String>, verifyAbsent: Boolean
     ) {
         val detected = mutableMapOf<String, String>()
         pending.forEach { detected[it] = "PENDING" }
@@ -287,7 +288,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         val entities = dao.faultsOnce(vehicleId)
         val existing = entities.map { it.toRecord() }
         val entityById = entities.associateBy { it.id }
-        val changed = FaultLogic.reconcile(vehicleId, existing, detected, System.currentTimeMillis()) { 0L }
+        val changed = FaultLogic.reconcile(vehicleId, existing, detected, System.currentTimeMillis(), verifyAbsent) { 0L }
         for (rec in changed) {
             val old = entityById[rec.id]
             if (old != null && rec.id != 0L) dao.updateFault(rec.toEntity(old.repairDesc, old.parts))
@@ -328,7 +329,8 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                 val permanent = readMode(0x0A, "خواندن خطاهای دائمی (Mode 0A)")
                 CrashLogger.markOperation("SCAN: reading VIN")
                 _scanState.value = ScanUiState.Scanning("خواندن VIN و Freeze Frame")
-                val vin = try { eng.readVin() } catch (e: CancellationException) { throw e } catch (e: Exception) { CrashLogger.record("readVin()", e); null }
+                val vinResult = try { eng.readVinResult() } catch (e: CancellationException) { throw e } catch (e: Exception) { CrashLogger.record("readVin()", e); Elm327Engine.VinResult.AdapterFailure }
+                val vin = (vinResult as? Elm327Engine.VinResult.Detected)?.vin
                 CrashLogger.markOperation("SCAN: reading Freeze Frame")
                 val ff = try { eng.readFreezeFrame() } catch (e: CancellationException) { throw e } catch (e: Exception) { CrashLogger.record("readFreezeFrame()", e); emptyMap() }
                 CrashLogger.markOperation("SCAN: saving session")
@@ -338,7 +340,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                     _scanState.value = ScanUiState.Failed("اسکن انجام نشد:\n" + failures.joinToString("\n"))
                     return@safeLaunch
                 }
-                val result = ScanResult(stored, pending, permanent, vin, ff, System.currentTimeMillis())
+                val result = ScanResult(stored, pending, permanent, vin, ff, System.currentTimeMillis(), vinResult.fa)
                 _scanState.value = ScanUiState.Completed(result, failures.toList(), noDataModes.toList())
                 // Workbook: resolve/create the vehicle profile and record
                 // this scan's faults. A workbook failure never fails the scan.
@@ -347,7 +349,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
                     catch (e: Exception) { CrashLogger.record("resolveVehicleForScan()", e); null }
                 if (garageVehicle != null) {
                     lastWorkbookVehicleId = garageVehicle.id
-                    try { reconcileFaults(garageVehicle.id, stored, pending, permanent) }
+                    try { reconcileFaults(garageVehicle.id, stored, pending, permanent, failures.isEmpty() && noDataModes.isEmpty()) }
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { CrashLogger.record("reconcileFaults()", e) }
                 }
@@ -472,7 +474,7 @@ class DiagViewModel(app: Application) : AndroidViewModel(app) {
         return BackupFile(
             formatVersion = BackupLogic.FORMAT_VERSION,
             dbSchemaVersion = BackupLogic.DB_SCHEMA_VERSION,
-            appVersion = "1.3.1",
+            appVersion = "1.4.0",
             createdAtMs = System.currentTimeMillis(),
             vehicles = dao.allVehiclesOnce().map { it.toBackup() },
             sessions = dao.allSessionsOnce().map { it.toBackup() },

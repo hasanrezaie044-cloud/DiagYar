@@ -51,15 +51,18 @@ object FaultLogic {
         existing: List<FaultRecord>,
         detected: Map<String, String>,
         nowMs: Long,
+        verifyAbsent: Boolean = true,
         nextId: () -> Long
     ): List<FaultRecord> {
         val out = mutableListOf<FaultRecord>()
-        val openByCode = existing.filter { it.isOpen }.groupBy { it.code }
+        fun key(code: String) = DtcDatabase.normalizeCode(code) ?: code
+        val normalizedDetected = detected.mapKeys { key(it.key) }
+        val openByCode = existing.filter { it.isOpen }.groupBy { key(it.code) }
         val latestClosedByCode = existing.filter { !it.isOpen }
-            .groupBy { it.code }
+            .groupBy { key(it.code) }
             .mapValues { (_, v) -> v.maxByOrNull { it.lastSeenAt } }
 
-        for ((code, category) in detected) {
+        for ((code, category) in normalizedDetected) {
             val open = openByCode[code]?.maxByOrNull { it.lastSeenAt }
             if (open != null) {
                 val newStatus =
@@ -85,7 +88,7 @@ object FaultLogic {
         }
         // Verification pass: reported repairs whose code is now absent.
         for (f in existing) {
-            if (f.status == FaultStatus.REPAIR_REPORTED && f.code !in detected) {
+            if (verifyAbsent && f.status == FaultStatus.REPAIR_REPORTED && key(f.code) !in normalizedDetected) {
                 out.add(f.copy(status = FaultStatus.REPAIR_VERIFIED, lastSeenAt = nowMs))
             }
         }
