@@ -53,7 +53,7 @@ class ObdCoreTest {
     }
     @Test fun unknownDtcIsNotInvented() {
         val info = DtcDatabase.lookup("P9999")
-        assertEquals("توضیح تأییدشده این کد در پایگاه فعلی موجود نیست.", info.descriptionFa)
+        assertEquals("توضیح معتبر این کد در پایگاه اطلاعاتی برنامه موجود نیست.", info.descriptionFa)
         assertEquals(DtcSeverity.CRITICAL, DtcDatabase.lookup("P0335").severity)
     }
 }
